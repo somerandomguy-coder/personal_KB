@@ -332,3 +332,8 @@ class HybridBaselineProjection(IProjectionEngine):
             associative_bridges=[],
             query_time_ms=round(elapsed_ms, 2),
         )
+
+    async def query_by_text(self, text: str, mode: str = "hybrid") -> list[SearchMatch]:
+        """Convenience method to query by raw text and return list of matches."""
+        response = await self.query(QueryRequest(query=text, mode=mode))
+        return response.matches
