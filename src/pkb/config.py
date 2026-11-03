@@ -1,0 +1,26 @@
+from pathlib import Path
+from typing import Optional
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class PKBConfig(BaseSettings):
+    """Global configuration for AI-Native Personal Knowledge Base."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="PKB_",
+        env_file=".env",
+        extra="ignore",
+    )
+
+    vault_path: Path = Field(default_factory=Path.cwd)
+    internal_dir: Optional[Path] = None
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    llm_provider: str = "local"
+
+    @model_validator(mode="after")
+    def _resolve_internal_dir(self) -> "PKBConfig":
+        if self.internal_dir is None:
+            self.internal_dir = self.vault_path / ".pkb"
+        return self
+
