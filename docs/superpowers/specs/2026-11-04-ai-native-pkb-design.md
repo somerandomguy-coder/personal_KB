@@ -243,3 +243,4 @@ The server is implemented in Python using FastMCP, supporting both `stdio` and H
   - `test_projection_pipeline.py`: End-to-end flow from file write $\rightarrow$ ledger update $\rightarrow$ projection index $\rightarrow$ search query.
   - `test_disaster_recovery.py`: Verifies that deleting `.pkb/projections/` and running `pkb rebuild-projection` fully reconstructs all query indices with 100% data fidelity.
   - `test_mcp_tools.py`: Validates FastMCP tool registration, input validation, and execution.
+

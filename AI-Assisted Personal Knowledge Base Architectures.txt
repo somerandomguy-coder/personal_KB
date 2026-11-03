@@ -1,0 +1,479 @@
+﻿Architecting an AI-Augmented Personal Knowledge Base for Deep Learning: Literature Synthesis and MCP Implementation Blueprint
+If you are building a personalized knowledge base (PKB) for learning with AI agents like Claude and Google Antigravity via the Model Context Protocol (MCP), the empirical literature across both artificial intelligence and cognitive psychology points to a clear, counter-intuitive conclusion: avoid building a heavy enterprise vector or hierarchical GraphRAG pipeline, and do not let the AI write your permanent study notes for you1. On the AI engineering side, production benchmark analyses indicate that hierarchical GraphRAG architectures (such as Microsoft GraphRAG) incur a 15× to 40× indexing token overhead, experience high query latency (4,000–12,000 ms for global queries), lack native incremental update support, and underperform simple vector RAG on multi-hop exact-match fact retrieval (38.40 vs. 42.10 F1 on HotpotQA) because community summaries strip away fine-grained entity links1. Conversely, naive vector RAG splits documents into isolated chunks, severing the cross-note relational structure needed to bridge prior knowledge to new concepts6. For a personal learning vault (hundreds to a few thousand notes), the most promising architecture as of late 2026 is a Hybrid Markdown Graph + Bi-Temporal/Associative Memory Stack: local plain-text Markdown in Obsidian navigated via Agentic Search (grep, glob, and explicit [[wikilink]] traversal)4, paired with a lightweight associative or bi-temporal knowledge graph (HippoRAG 2 Personalized PageRank or Graphiti/MegaMem timestamped edges)11 and Anki's Free Spaced Repetition Scheduler (FSRS)13, all connected to Claude Code and Google Antigravity over MCP15.
+On the cognitive psychology side, recent neurobiological experiments and randomized controlled trials (RCTs) indicate that how your AI agent interacts with your knowledge base determines whether it accelerates your learning rate or induces measurable skill decay5. In Andrej Karpathy's widely adopted "LLM Wiki" pattern (April 2026), the LLM compiles and writes the Markdown wiki at ingest time while the human reads it8. While effective for reference compilation, inverting this workflow is essential when your goal is human learning2. A June 2025 MIT Media Lab electroencephalography (EEG) preprint study (N = 54) found that participants who relied on ChatGPT-4o to draft essays exhibited up to 55% weaker neural connectivity across alpha (creative ideation) and theta (working memory) bands compared to brain-only writers, accumulating persistent "cognitive debt" when external tools were subsequently removed5. Similarly, a July 2025 Wharton PNAS field RCT (N ≈ 1,000 high school math students) showed that students using standard unguarded GPT-4 scored 48% higher on assisted practice problems but 17% lower on subsequent unassisted closed-book exams than peers who never used AI—whereas students using a scaffolded GPT Tutor with pedagogical guardrails achieved a 127% practice boost while largely mitigating unassisted exam degradation18. When AI is engineered to enforce desirable difficulties and step-by-step Socratic scaffolding, a June 2025 Harvard Scientific Reports crossover RCT (N = 194) found that a custom AI tutor more than doubled median learning gains (effect size d = 0.63 to 1.3 standard deviations) in less time than an active-learning classroom19.
+To maximize conceptual mastery across your target domains, your MCP agent architecture should enforce a strict Cognitive Division of Labor: delegate extraneous cognitive load (vault indexing, link discovery, syntax lookup, flashcard formatting, and ontology linting) to the AI10, while reserving intrinsic and germane cognitive load (initial pretesting, contrasting-case analysis, writing permanent notes in your own words, and constructing concept or argument maps) for yourself3. Furthermore, your retrieval and tutoring workflows should pivot across your three learning dimensions: Programming and AI concepts benefit from runtime execution tracing and Abstraction-of-Thought (AoT) scaffolding to prevent "Comprehension Debt"29; Psychology and Philosophy benefit from dialectical argument mapping (associated with 0.78–0.89 SD gains in critical thinking) and contrasting-case preparation27; and Language Learning requires balancing Paul Nation's Four Strands by generating personalized comprehensible input (i+1 at 95%–98% known vocabulary) directly from your FSRS-scheduled Anki lexicon34.
+1. The AI Literature: RAG vs. GraphRAG vs. Agent Memory vs. Compiled Markdown Wikis
+Choosing the right backend for a personal learning system requires looking past vendor marketing and examining where reasoning happens, how relationships are stored, and what happens when your knowledge evolves over time8.
+  
+
+1.1 Standard Vector RAG vs. The GraphRAG Spectrum
+Standard Retrieval-Augmented Generation (RAG) splits documents into fixed text chunks (typically 300–1,200 tokens), embeds them into a dense vector space, and retrieves the top-K cosine-similar chunks at query time1. While vector RAG is fast to stand up and inexpensive to index, technical analyses highlight three structural failure modes when applied to personal learning6. First, splitting a textbook or lecture transcript into 500-token chunks causes context fragmentation, severing logical prerequisites, cross-chapter arguments, and entity relationships7. Second, vector similarity relies on linguistic proximity rather than logical necessity, often conflating surface vocabulary overlap with conceptual relevance while missing structurally analogous concepts phrased in different terminology6. Third, naive RAG is stateless by default; the LLM must re-derive connections from raw chunks from scratch on every single query without accumulating persistent synthesis8.
+To overcome these limits, Graph-Enhanced RAG (GraphRAG) extracts entities (nodes) and relationships (edges) to guide retrieval6. However, a synthesis of four independent benchmark studies from 2024–2026 reported by Persistent Systems demonstrates that "GraphRAG" is not a single method, and graph structures do not outperform text chunks on every task41. In a unified 2025 benchmark by Michigan State University and Meta (controlling for chunking, embeddings, and generator LLMs), plain vector RAG edged out the best graph method on single-hop factual lookups on the Natural Questions dataset (F1 of 64.8 vs. 63.0)41. Similarly, the ICLR 2026 GraphRAG-Bench study found that on simple fact retrieval, text chunks (60.9) and graphs (60.1) effectively tied, as graph traversal introduces unnecessary overhead when an answer resides in a single passage41.
+Conversely, when learning requires connecting concepts across multiple documents or notes, graph-guided retrieval provides substantial gains. In GraphRAG-Bench (ICLR 2026), graph methods outperformed text chunks by +10.5 points on complex reasoning (53.4 vs. 42.9) and +13.1 points on contextual summarization (64.4 vs. 51.3)41. Across multi-hop benchmarks (HotpotQA, 2WikiMultiHopQA, and MuSiQue), graph-guided retrieval increased average Recall@5 from 73.4% to 87.8% (+19.6 percentage points), with the largest improvements occurring on difficult cross-document hops: +31 percentage points on MuSiQue and +28 percentage points on 2WikiMultiHopQA41. At the same time, learners and engineers should view early headline win rates with caution: while Microsoft Research's original 2024 study reported that GraphRAG won 72%–83% of head-to-head "global comprehensiveness" comparisons (and 62%–82% on diversity) using an LLM-as-a-judge, a 2025 audit study uncovered severe position bias (swapping presentation order swung win rates by over 30 percentage points), length bias, and trial variance41. After correcting for judge biases, one popular graph method's reported 66.7% win rate dropped to ~39% on narrow comprehensiveness tasks, whereas objective multi-hop accuracy (+20%) and recall (+15–30 percentage points) improvements remained solid41.
+Within the GraphRAG family, production engineering comparisons on llms.blog show that indexing economics and traversal mechanics dictate which framework fits a personal learning vault1:
+
+
+Retrieval Architecture
+	Indexing Token Overhead (per 1M Corpus Tokens)
+	Incremental Update Support
+	Online Traversal Engine & Latency (P50–P95)
+	HotpotQA (F1 / EM)
+	MuSiQue 2–4 Hop (F1 / EM)
+	Primary Strength & Failure Mode
+	Naive Vector RAG
+	~1.0× (Embeddings only)
+	Native (Chunk append)
+	Cosine top-K vector search
+	42.10 / 31.50
+	26.65 / 22.90
+	Fast and cheap for single-hop facts (64.8 F1 on Natural Questions), but fails on multi-hop cross-note synthesis1.
+	Microsoft GraphRAG (Hierarchical Leiden)
+	~15M–40M tokens (15×–40×; 3–5 LLM passes/chunk)
+	Poor (Requires costly re-clustering)
+	Map-Reduce over community reports (4,000–12,000 ms Global; 800–2,500 ms Local)
+	38.40 / 27.10 (Local)
+	24.15 / 19.80 (Local)
+	Strong on static, dataset-wide thematic synthesis, but community summaries discard fine-grained entity links needed for exact multi-hop deduction1.
+	LightRAG (HKUDS Dual-Level KV)
+	~1.2M–2.5M tokens (1.2×–2.5×; 1 pass/chunk)
+	Native (O(1) amortized dictionary upserts)
+	Vector match on entity nodes & relationship edges (400–1,200 ms; 0 intermediate LLM calls)
+	60.68 / 44.20
+	50.01 / 41.60
+	Balances relational precision (+13% to +25% F1 over naive RAG) with fast incremental updates1.
+	Fast GraphRAG (Typed JSON Schema)
+	~1.1M–2.2M tokens (1.1×–2.2×; 1 pass/chunk)
+	Native (Async node ingestion)
+	Seeded PageRank on weighted graph (180–500 ms; 0 intermediate LLM calls)
+	Not reported in table
+	Not reported in table
+	Low token inflation via structured JSON extraction into embedded vector/graph storage1.
+	HippoRAG / HippoRAG 2 (Hippocampal PPR)
+	~1.1M–2.0M tokens (1.1×–2.0×; 1 pass/chunk)
+	Native (Node insertion + KNN synonym link)
+	Personalized PageRank matrix diffusion (150–450 ms; 0 intermediate LLM calls)
+	67.80 / 51.40
+	58.20 / 48.90
+	Highest multi-hop recall and accuracy; executes 10–30× faster than iterative multi-turn agents like IRCoT1.
+	(Note: If you ever require corpus-wide thematic queries without upfront LLM extraction costs—which ran roughly $48 on GPT-4o for a moderate corpus in one analysis—LazyGraphRAG builds a concept graph using NLP statistics at index time and defers LLM calls until query time, reducing indexing costs to 0.1% of full Microsoft GraphRAG41).
+1.2 Neurobiologically Inspired Associative Memory: HippoRAG & HippoRAG 2
+The most promising retrieval architecture in recent AI literature for bridging prior knowledge to new concepts is HippoRAG (NeurIPS 2024) and HippoRAG 2 (ICML 2025, Gutiérrez et al.)11. Rather than treating retrieval as isolated chunk lookup, HippoRAG models human long-term memory based on Hippocampal Indexing Theory11. During offline indexing, the LLM acts as the "neocortex" to extract open Knowledge Graph (KG) triples from passages in a single pass (1.1×–2.0× token overhead), while a dense retrieval encoder models the parahippocampal region by embedding phrase nodes and automatically adding synonym edges whenever cosine similarity crosses a threshold τ—decoupling graph density from LLM token costs1. At query time, the system extracts query entities as seed nodes and runs Personalized PageRank (PPR), a mathematical random-walk diffusion algorithm that distributes probability mass across multi-hop neighborhoods in 150–450 ms with zero intermediate LLM traversal loops1.
+In HippoRAG 2 (ICML 2025), the authors addressed original HippoRAG's limitations on broad sense-making and simple factual memory tasks by integrating raw passage nodes directly alongside phrase and triple nodes inside the open KG11. During online retrieval, an embedding model scores both passages and triples to select seed nodes, an LLM "recognition memory" step filters the top triples, and PPR diffuses context probability across the combined graph11. In peer-reviewed benchmarks, HippoRAG 2 significantly outperforms the strongest dense retriever baseline (NV-Embed-v2, p < 0.05), achieving +13.9% higher Recall@5 and +9.5% higher F1 on 2WikiMultiHopQA, +5.0% higher Recall@5 on MuSiQue, and +3.1% on the LV-Eval dataset11. For a personal learning knowledge base, this architecture means that when you encounter a new concept in philosophy or AI, PPR diffusion can surface non-obvious, 3-hop and 4-hop associative bridges to concepts you studied months earlier at 10–20× lower cost and 6–13× (up to 10–30× on MuSiQue) faster speed than iterative agentic retrieval1.
+1.3 "Inferable" Knowledge Bases: Neuro-Symbolic Ontologies vs. Temporal Agent Memory
+Your query specifically asked about constructing "actual real knowledge bases that are inferable." In the AI literature, inferable knowledge bases divide into two complementary layers: Neuro-Symbolic Ontologies (which enforce deterministic domain logic) and Stateful Agent Memory (which tracks how your personal understanding evolves over time)8.
+Neuro-Symbolic Ontologies vs. Auto-Extracted Graphs
+Industry technical guides emphasize that a graph database (such as Neo4j or FalkorDB) is merely storage infrastructure, and standard auto-extracted GraphRAG creates an opaque graph of untyped text labels that hits an "80/20 accuracy ceiling"6. A true inferable Knowledge Graph pairs connected entity instances with a formal ontology: defined entity classes, inheritance rules, relationship semantics (symmetry, transitivity, cardinality), and domain/range constraints39. Whereas an ontology defines what concepts and relationships mean (e.g., Algorithm --[optimizes]--> LossFunction), the knowledge graph populates that schema with specific instances47.
+In a February 2026 benchmark analysis on MuSiQue, vendor Graphwise reported that combining an LLM-generated ontology with an RDF graph database (GraphDB) and deterministic SPARQL queries achieved 95% multi-hop accuracy when exact context was available, shifting retrieval from probabilistic similarity to deterministic query execution48. However, academic research (arXiv:2605.29168, May 2026) demonstrates that stuffing a large ontology directly into an LLM's input prompt during extraction actually reduces the number of extracted triples and degrades downstream QA performance49. The 2026 OAK+MEND neuro-symbolic framework resolves this tension by extracting triples with a compact prompt first, applying symbolic rules derived from the ontology to detect domain and range constraint violations, and prompting the LLM to choose from four targeted repair actions (swap subject and object, replace_predicate ranked by embedding similarity, add_subject_type, or add_object_type)49. Empirically, OAK+MEND boosts ontology consistency of valid triples from 63.4% to 96.8% (and valid qualifiers from 33.6% to 91.5%) on Qwen3-30B-A3B, and from 67.9% to 98.4% (qualifiers from 35.7% to 96.8%) on GPT-OSS-120B, while consuming only 59% to 79% of the token cost of iterative alignment baselines like Wikontic49.
+Agent Memory Frameworks (Zep/Graphiti, Mem0, Letta, Cognee)
+While domain graphs store textbook facts, Agent Memory solves cross-session continuity: remembering what you already know, which analogies work for you, and which misconceptions you previously held8. Independent evaluations in late 2026 emphasize that agent memory frameworks split on how they handle Extraction, Retrieval, and Invalidation—and warn buyers that vendor-reported benchmark numbers on LongMemEval and LoCoMo do not reproduce uniformly under independent third-party evaluation harnesses due to differences in reader LLMs, judge prompts, and retrieval depths38:
+
+
+Memory Framework
+	Core Architecture & Storage Model
+	Contradiction & Invalidation Mechanism
+	Vendor-Reported Benchmarks (LongMemEval / LoCoMo)
+	Independent Reproductions & Scale Caveats
+	Best Role in a Personal Learning Stack
+	Zep / Graphiti (graphiti-core v0.30.2 OSS)
+	Bi-Temporal Knowledge Graph (Neo4j / FalkorDB) combining embeddings, BM25, and BFS graph traversal38.
+	Native Bi-Temporal Validity Windows: Every edge carries 4 timestamps (created_at, valid_at, invalid_at, expired_at). Superseded beliefs are marked invalid at a timestamp, never deleted38.
+	90.2% LongMemEval / 94.7% LoCoMo (GPT-5.4 reader; 87–104 ms p50 retrieval; 4,408–5,760 tokens; 86.5% LoCoMo in auto-search at 2,680 tokens)38.
+	63.8% on LongMemEval in Maximem independent reproduction (matching the 63.8% gpt-4o-mini / 71.2% gpt-4o scores in Zep's arXiv:2501.13956 paper)52.
+	Top Choice for Concept Evolution: Tracks how your mental models changed over time (via the Obsidian MegaMem plugin)12.
+	Mem0 (v2.2.1 Apache-2.0 + Cloud)
+	Additive Fact Store: Distills turns into discrete facts across vector (Qdrant/pgvector), BM25, and entity stores38.
+	Read-Time Resolution: OSS v3 is ADD-only (conflicting facts accumulate and the reader LLM resolves them at query time). Managed Cloud Pro ($249/mo) uses background "Dream" superseding38.
+	94.4% LongMemEval / 92.5% LoCoMo at top-200 depth (GPT-5 reader; 0.88–1.09s e2e latency; ~6.8K–7.0K tokens)38.
+	73.8% in Maximem independent reproduction; 49.0% with GPT-5-mini reader (arXiv:2603.04814); drops from 0.641 (1M) to 0.486 on BEAM 10M-token stress test38.
+	Drop-in user preference layer ("I prefer Python examples and concise hints")50.
+	Letta (Letta Code v0.33.5 Apache-2.0)
+	Stateful Agent Harness + MemFS: Stores memory as git-tracked Markdown files (context repositories) edited via file tools + background "dreaming" subagents38.
+	Git Diffs: The agent rewrites Markdown files directly; historical invalidation is audited and revertible via standard git diff commit history38.
+	74.0% LoCoMo (gpt-4o-mini plain-file baseline); evaluates primarily on Context-Bench (93.4% on older DMR eval)38.
+	Requires adopting the full Letta execution harness rather than a drop-in MCP plugin52.
+	Direct model for git-versioned AGENTS.md and learner-profile.md files in Obsidian10.
+	Cognee (v1.6.1 Apache-2.0)
+	Data-Engineering KG Pipeline: Runs a cognify pass over documents, code, and chats to build relational, vector, and graph stores with 20 search modes38.
+	Graph Rebuild: Updates typed edges and rebuilds graph structure (manual end-dating in OSS; bi-temporal in Enterprise)38.
+	~0.79 on BEAM (100K scale) and 0.67 on BEAM (10M token scale with tuning)38.
+	BEAM runs rely on benchmark-specific formatting and prompts; heavier pipeline setup38.
+	Batch ingesting external codebases and PDFs into a unified graph38.
+	1.4 Agentic Search and Karpathy's "LLM Wiki" Pattern (Obsidian Markdown)
+A key practical insight in 2025–2026 AI engineering is that for personal and small-team knowledge bases, simple Markdown navigated via Agentic Search gets you 80%–90% of the retrieval value without vector database overhead4. Rather than embedding chunks into a vector store, coding agents (like Claude Code and Antigravity) use native filesystem tools (grep, glob, directory listings, and file reads) to inspect a master 00-start-here.md or index.md catalog, follow [[wikilinks]], and read exact Markdown sections on demand4.
+In April 2026, Andrej Karpathy formalized this workflow into the LLM Wiki pattern ("Obsidian is the IDE; the LLM is the programmer; the wiki is the codebase")8. Instead of re-deriving insights from raw chunks at query time (RAG), the LLM processes immutable sources in raw/ at ingest time to compile and maintain a persistent, interlinked wiki/ directory (index.md, log.md, concepts/, entities/, analyses/), governed by a root schema file (CLAUDE.md or AGENTS.md) and periodic linting passes that check for contradictions, orphan pages, and missing cross-references8.
+However, comparative architectural reviews highlight two critical failure modes if you use a pure LLM Wiki for personal learning8:
+1. Ingest Error Amplification: Because the LLM writes its interpretation directly into the compiled wiki pages during ingest, any initial misinterpretation or hallucination becomes baked into your knowledge base and compounds across interlinked pages8.
+2. The Passive Reader Trap: In a standard LLM Wiki, "The LLM writes and maintains the wiki layer. You read it."8. As cognitive psychology demonstrates below, letting the AI write the conceptual syntheses while you passively read them strips away the generative cognitive work required to form durable human memory schemas2.
+2. The Cognitive & Psychological Literature: Offloading, Desirable Difficulties, and Conceptual Bridging
+To design an AI agent that strengthens your thinking rather than substituting for it, its interaction protocols must be grounded in empirical psychology and cognitive neuroscience20.
+  
+
+2.1 The Risk: Detrimental Cognitive Offloading, "Cognitive Debt," and the Performance Paradox
+Cognitive Offloading is formally defined as using physical action or an external resource to alter the information-processing requirements of a task to reduce internal cognitive demand (Risko & Gilbert, 2016)20. Grounded in Cognitive Load Theory (CLT) (Sweller et al., 2011; refined into a goal-driven model by Kalyuga & Plass, 2025), human working memory is severely restricted—holding roughly 7 chunks of information simultaneously—whereas long-term memory is an expansive store of structured schemata25. CLT separates extraneous load (mechanical tasks like formatting Markdown, hunting for file paths, or checking basic grammar) from intrinsic and germane load (the effortful mental work of evaluating evidence, resolving contradictions, and constructing schemas in long-term memory)20. Using AI to eliminate extraneous load constitutes Beneficial Cognitive Offloading (aligning with Load Reduction Instruction, Martin et al., 2025), whereas outsourcing intrinsic and germane processing to AI constitutes Detrimental Cognitive Offloading (Cognitive Outsourcing)25.
+Under the Levels-of-Processing framework (Craik & Lockhart, 1972) and the Desirable Difficulties framework (Bjork, 1994; Bjork & Bjork, 2011), every memory trace possesses two distinct strengths: retrieval strength (how easily accessible information feels right now) and storage strength (how deeply and durably it is wired into long-term schemas)20. Unconstrained generative AI induces a Product–Process Dissociation20: because AI supplies fluent, well-organized answers on demand, it inflates immediate task performance while bypassing the desirable difficulties (effortful generation, spaced retrieval, interleaving, and struggle) that build storage strength20. This fluency creates an Illusion of Competence, causing learners to mistake the AI's clarity for their own mastery20.
+Recent empirical studies from 2025 and 2026 quantify the neural and behavioral consequences of this pattern:
+* The MIT Media Lab EEG "Cognitive Debt" Study (Kosmyna et al., June 2025 Preprint): Researchers monitored 54 university-age participants across three sessions over four months (with 18 completing a fourth crossover session) using a 32-electrode EEG headset while writing 20-minute philosophical SAT essays under Brain-Only, Search Engine, or LLM (ChatGPT-4o) conditions5. Dynamic Direct Transfer Function (dDTF) EEG analysis showed that brain connectivity scaled down systematically with external support: Search Engine users exhibited 34% to 48% lower neural connectivity than Brain-Only writers, while LLM users showed the weakest coupling—up to 55% less neural communication in alpha (creative ideation and semantic integration) and theta (working memory and executive monitoring) bands5. Behaviorally, LLM users produced homogeneous n-grams, struggled to quote from the essays they had written minutes earlier, and when switched to write without AI in Session 4 (LLM-to-Brain), displayed persistent alpha and beta under-engagement—a carryover cost the authors term cognitive debt5. (The authors note that this preliminary preprint is bounded by a 54-participant Boston-area sample and an essay-writing context59).
+* The "Brain-to-LLM" Reversal & Pretesting Effect: Crucially, Session 4 of Kosmyna et al. (2025) revealed that participants who first wrote unassisted (Brain-Only for three sessions) and then used ChatGPT to revise and expand their work (Brain-to-LLM) experienced a network-wide spike in directed connectivity across alpha, beta, theta, and delta bands, alongside stronger memory recall5. This aligns with Akgun and Toker (2024, N = 73 undergraduates), who found that pretesting before consulting AI significantly improved retention and engagement compared to immediate AI reliance26.
+* The Wharton PNAS "Crutch" vs. "Guardrail" RCT (Bastani et al., July 2025): In a preregistered field experiment with nearly 1,000 high school math students, researchers compared a textbook control group (mean practice score 0.28) against GPT Base (standard vanilla GPT-4 chat) and GPT Tutor (a custom GPT-4 interface prompted to require the student's work first, give minimal progressive hints, and withhold full solutions)18. During assisted practice, GPT Base boosted scores by +48% (+0.137) and GPT Tutor by +127% (+0.361) relative to control18. However, on a subsequent unassisted closed-book exam covering the same concepts, students who had practiced with GPT Base scored 17% lower than control students who never used AI at all—because they used unguarded GPT-4 as a "crutch"—whereas the GPT Tutor guardrails largely mitigated this negative learning effect18.
+* Behavioral Trace & Skill Decay Studies: Analyzing behavioral traces across 1,445 AI-assisted writing sessions, Yang et al. (2025) found that learners with a learn-the-concept goal (who actively modified AI text) improved their output quality, whereas those with a task-completion goal (passive acceptance) saw quality decline25. Across broader domains, higher confidence in AI is associated with reduced critical thinking (Lee et al., 2025, N = 319 knowledge workers; Shaw & Nave, 2026)60, LLM summaries lead to shorter and less trusted research synthesis than active search (Melumad et al., 2025, PNAS Nexus)61, and even experienced physicians showed a 6 percentage point drop in unassisted colonoscopy polyp detection (from 28.4% to 22.4%) within three months of adopting AI assistance (Budzyń et al., 2025)61.
+2.2 The Solution: What Works in Pedagogical AI and Cognitive Science
+When AI is engineered to withhold direct answers and scaffold the learner's own cognitive processing, empirical studies report substantial positive learning effects19:
+* The Harvard Scientific Reports AI Tutor RCT (Kestin, Miller et al., June 2025): In a randomized crossover trial of 194 undergraduate physics students across two consecutive weeks, researchers compared an active-learning classroom against a custom AI tutor designed around seven pedagogical principles: (1) facilitating active learning, (2) managing cognitive load (using a platform workflow to step through multi-part problems rather than relying solely on a system prompt), (3) promoting a growth mindset, (4) scaffolding content (giving hints before answers), (5) ensuring accuracy by injecting step-by-step ground-truth solutions into the backend prompt, (6) targeted feedback, and (7) self-pacing19. Students in the AI tutor condition achieved more than double the median learning gains of the active-learning class (median post-test score 4.5 vs. 3.5, p < 10⁻⁸), corresponding to a linear regression effect size of d = 0.63 SD and a quantile regression effect size (accounting for test ceiling effects) of 0.73 to 1.3 SD19. Additionally, 70% of the AI group finished in under 60 minutes (median 49 minutes), 83% rated the AI's explanations as good as or better than human instructors, and students reported higher engagement (4.1 vs. 3.6 on a 5-point scale, p < 0.0001) and motivation (3.4 vs. 3.1, p < 0.001)19. (The authors note that the trial covered two introductory physics lessons and recommend using AI tutors for asynchronous first exposure before class rather than replacing human teachers19). Complementing this, a quantitative study of AI scaffolding reported a significant positive correlation (r = 0.612, p < 0.01) between AI-based scaffolding and students' metacognitive awareness66, while workplace experiments (Lu et al., 2025, N = 250 employees) show that workers with high metacognitive skills derive the greatest creativity gains from AI61.
+* The Generation Effect & Note-Taking Mechanics: Classic memory experiments (Slamecka & Graf, 1978) demonstrate a 25% to 40% recall advantage when learners generate material themselves rather than reading it2. In the note-taking literature (Mueller & Oppenheimer, 2014; replicated and extended by Morehead, Dunlosky, & Rawson, 2019), while direct replications found no statistically significant difference between physical longhand and laptop note-taking on delayed tests two days later, verbatim overlap with source material is negatively correlated with learning achievement67. Digital note-taking in Obsidian is therefore effective when you paraphrase and synthesize ideas in your own words rather than copying or letting AI generate the text69.
+* Concept Mapping & Zettelkasten Schema Assimilation: Across 16 meta-analyses encompassing 1,442 studies (N = 36,963), concept mapping achieves a weighted mean effect size of 0.66 (Visible Learning MetaX; g = 0.58 across 142 effect sizes, N = 11,814 in Schroeder, Nesbit, Anguiano, & Adesope, 2017/2018; and ES = 0.630 across 37 STEM studies from 2004–2023)3. Crucially, moderator analysis in Schroeder et al. (2018) shows that constructing your own concept maps (ES = 0.72) yields a much larger learning effect than studying pre-made concept maps (ES = 0.43)3. Niklas Luhmann's Zettelkasten method (~90,000 notes averaging ~6 notes/day, supporting ~60–70 books and ~400–600 articles) operationalizes Schema Theory (Bartlett, 1932; Minsky, 1975; Ausubel, 1978)56: translating a source into an atomic Permanent Note in your own words and explicitly linking it to prior notes forces Ausubelian anchoring into permanent memory56.
+* High-Utility Active Recall & Elaboration (Dunlosky et al., 2013): In Dunlosky et al.'s review of ten learning techniques and subsequent meta-analyses, passive rereading, highlighting, and unguided summarization received Low Utility ratings75. By contrast, Practice Testing / Active Retrieval (High Utility) produces a moderate-to-large meta-analytic effect size of g = 0.50 (across 159 comparisons) to g = 0.60 (Adesope et al., across 272 studies), with the strongest gains on free recall and transfer76; Distributed / Spaced Practice (High Utility) yields 80%–90% long-term retention vs. 20%–30% for cramming76; Elaborative Interrogation (answering "Why is this fact true of X, and why not of Y?", Moderate Utility) shows effect sizes of 0.85 to 2.57 on factual learning, scaling up as prior knowledge increases77; and Self-Explanation (explaining steps during problem-solving, Moderate Utility) improved logical-reasoning transfer test scores threefold (~90% vs. <30%) in controlled experiments75.
+2.3 How to "Bridge from Existing Knowledge to a New Concept"
+Your primary goal—having an AI agent use your personalized knowledge base to help you bridge from existing concepts to new ones—relies on two core mechanisms in cognitive psychology:
+1. Structure-Mapping Theory of Analogical Reasoning (Gentner, 1983, 1997): Dedre Gentner's Structure-Mapping Theory (and its computational Structure-Mapping Engine, SME) establishes that deep conceptual transfer occurs when a learner aligns the higher-order relational structure (causal, mathematical, or functional predicates) of a familiar Base Domain (already in your Obsidian vault) with an unfamiliar Target Domain (the new concept), rather than matching surface attributes82. Analogy facilitates conceptual change through four processes: (a) Highlighting shared relational structure, (b) Projection of candidate inferences from your known note into the target domain, (c) Re-representation of both concepts at a more abstract level, and (d) Restructuring causal links in the target domain (ideally applying multiple analogies iteratively to avoid over-concretizing from a single flawed metaphor, as Faraday did with magnetic lines of force)82.
+   * Why MCP Graph Grounding Matters for AI Analogies: Mechanistic interpretability and cognitive evaluations of LLMs (AAAI 2026; IJCAI 2026) indicate that standalone LLMs struggle with far analogies on multi-layered narratives and fail to extract relational information from the base pair in up to 38.4% of incorrect proportional analogy cases84. Integrating your LLM with an explicit symbolic/graph structure (your Obsidian + Graphiti knowledge graph) allows the agent to inspect explicit relational predicates in your existing notes before projecting an analogy83.
+2. "A Time for Telling" and Contrasting Cases (Schwartz & Bransford, 1998; Schwartz et al., 2011): In three classic classroom experiments, Daniel Schwartz and John Bransford showed that when learners are simply told a new concept or formula upfront (Tell-and-Practice) or asked to summarize a chapter before a lecture, they often miss the deep invariant features that differentiate the concept, leading to poor transfer28. Instead, when learners first analyze Contrasting Cases—side-by-side experimental data, scenarios, or code snippets designed to highlight a specific structural contrast—and attempt to invent a representation or hypothesis before receiving the formal explanation, they develop differentiated prior-knowledge schemas28. That initial comparison creates "A Time for Telling": when the AI tutor subsequently explains the concept, prepared learners absorb the deep structure and significantly outperform Tell-and-Practice, Summarize-Then-Lecture, and Constructive-Only (no lecture) conditions on novel transfer tests one week later86.
+3. Multi-Category Learning Pivot: Tailoring the AI + Knowledge Base by Domain
+As you observed in your query, Programming and AI Concepts and Psychology and Philosophy are heavily conceptual, whereas Language Learning centers on real-time comprehension and production. Furthermore, within the concept-heavy domains, Programming/AI relies on hierarchical abstractions and dynamic runtime execution, whereas Psychology/Philosophy relies on dialectical argumentation, competing theoretical frameworks, and empirical evidence evaluation. The table below summarizes how your PKB and MCP agent should pivot across these three dimensions.
+
+
+Learning Category
+	Primary Cognitive Bottleneck
+	Core Psychological & Pedagogical Frameworks
+	Vault Note & Graph Schema (Obsidian + MegaMem)
+	AI Agent Role (Claude Code + Antigravity via MCP)
+	1. Programming & AI Concepts (Formal, Procedural, & Multi-Layer Abstraction)
+	Comprehension Debt (CD) & Probabilistic Abstraction Leaks: Accepting working code or math without a mental model of runtime execution29.
+	Schulte's Block Model (Text Surface → Runtime Execution → System Function)89, Abstraction-of-Thought (AoT)30, & PyPLAS L1–L3 Progressive Hints31.
+	Typed entities: Concept, Algorithm, Invariant, FailureMode. Embedded Mermaid state/sequence diagrams and executable code sandboxes90.
+	Predict-Then-Trace Partner: Withholds full code; generates contrasting bug cases, runs tests in sandbox, and requires AoT "Why" before "How"30.
+	2. Psychology & Philosophy (Dialectical, Multi-Paradigm, & Evidentiary)
+	Prose Illusion & Low Transfer: Passive reading and standard essay coursework yield only 0.26 SD critical thinking gain because prose obscures hidden co-premises27.
+	Computer-Aided Argument Mapping (CAAM) (0.78–0.89 SD gain)27, Schwartz & Bransford Contrasting Cases28, & Elaborative Interrogation77.
+	Typed dialectical edges: supports, rebuts, assumes_co_premise, contrasts_with27. Bi-temporal tracking of your evolving beliefs12.
+	Dialectical Sparring & Map Critic: Presents conflicting cases first; audits your argument maps for missing co-premises (0.45 SD feedback gain)27.
+	3. Language Learning (Usage, Real-Time Comprehension, & Lexical Retrieval)
+	The Explicit-to-Implicit Gap: Studying isolated grammar rules or word lists fails to build automatic real-time comprehension or spoken production93.
+	Paul Nation's Four Strands (25% each: Input, Output, Form, Fluency)36, Krashen's i+1 (95%–98% known input)34, Swain's Pushed Output95, & FSRS13.
+	Anki FSRS Deck (60% recognition / 40% production L1→L2 with +1 context sentences)96 + Obsidian Grammar/Collocation Hub98.
+	Adaptive i+1 Generator & Roleplay Partner: Queries Anki via MCP to write stories using 95%–98% known words + target words; runs 100%-known fluency drills34.
+	3.1 Category A: Programming and AI Concepts (Defeating "Comprehension Debt")
+When learning programming and AI concepts (e.g., attention mechanisms, distributed consensus, memory ownership, or gradient flow), AI coding assistants introduce a probabilistic abstraction layer where the same prompt can generate believable code that quietly violates system-level invariants29. Software engineering studies show a sharp tension between short-term authoring speed and long-term understanding: while novice programmers using an LLM assistant (CodeAid) achieved a 1.15× higher completion rate and 1.8× higher scores on assisted code-authoring tasks (Kazemitabaar et al., 2023)100, learners using LLMs to write code in a new programming language retained less than peers using search engines (Shen, 2024; Vaithilingam et al., 2022)32. When learners accept generated code faster than they can understand it, they accumulate Comprehension Debt (CD)—a socio-cognitive gap between codebase demands and the learner's mental model (Gorman, 2025; arXiv:2604.13277)29. Because novices struggle with "trust calibration" (Hou et al., 2024), over-reliance prevents them from developing the foundational mental models required to verify AI output32.
+To build deep mental models in Programming and AI without accumulating Comprehension Debt, configure your vault and agent around three practices:
+1. Enforce Abstraction-of-Thought (AoT) Over Linear Chain-of-Thought: Reasoning research shows that human experts do not tackle complex algorithmic problems linearly; they use Abstraction-of-Thought (AoT), which forces every explanation to maintain dual perspectives: the Knowledge Level ("Why")—identifying the abstract class of problem, mathematical objective, and invariants—and the Symbol Level ("How")—the specific syntax or tensor operations30. Similarly, a 2026 study of undergraduate mental models via concept maps (arXiv:2607.11692, N = 64) found that while 31 maps contained only shallow declarative knowledge (naming components), only 9 integrated declarative, procedural, and conditional knowledge101. Structure your Obsidian Programming/AI template to require both an abstract Knowledge-Level Invariant section (with conditional "when-to-use / when-it-breaks" rules) and a concrete Symbol-Level Trace section30.
+2. Operationalize Schulte's Block Model via Execution Tracing: Program comprehension research (Schulte's Block Model; 2026 FLAIRS & Information PyPLAS studies) demonstrates that novices naturally default to line-by-line surface descriptions rather than understanding dynamic runtime execution and overall system function31. In the 2026 PyPLAS guided programming system, strong reasoning strategy is defined by combining runtime code behavior visualization/tracing before answer submission with 3-Level Progressive AI Hints (Level 1: Conceptual guidance → Level 2: Problem-solving strategy → Level 3: Error-focused guidance and correction direction)31.
+3. The Antigravity + Claude Code "Predict-Then-Verify" Workflow: When learning a new AI or programming concept, instruct Claude Code to query your Obsidian vault via MCP to locate your closest existing note (e.g., bridging from Standard Self-Attention to FlashAttention or from Threads to Async/Await Event Loops)17. Have the agent present two contrasting code snippets or tensor shapes where the old mental model hits a bottleneck, and require an "Explain in Plain English" (EiPE) and runtime state prediction in your scratchpad before revealing L1–L3 hints28. Then use Google Antigravity's built-in Browser Subagent or terminal sandbox to visually inspect execution state or generate edge-case test suites to verify your mental model31.
+3.2 Category B: Psychology and Philosophy (Dialectical Argument Mapping & Schema Evolution)
+Psychology and Philosophy share high conceptual density with AI theory, but their epistemic structure is dialectical and interpretive. A notable finding in educational meta-analyses (Alvarez-Ortiz, 2007; Dwyer et al., 2011) is that taking a standard university philosophy course improves critical thinking ability by a mean effect size of only 0.26 SD (95% CI [0.12, 0.39])—showing little advantage over taking any other general academic course (mean effect size 0.12 SD, CI [0.11, 0.21])27. Across 91 standardized studies of critical-thinking courses (Abrami et al., 2008), average gains sit at g+ = 0.24 to 0.34 SD, dropping to just g+ = 0.09 SD under "immersion" approaches where critical-thinking structures are not made explicit27.
+Why does traditional reading and prose note-taking yield modest gains in philosophy and psychology, and how can your PKB overcome this?
+1. Computer-Aided Argument Mapping (CAAM) Multiplies Critical Thinking Gains: Pioneered by Tim van Gelder (2000, 2007, 2015), Argument Mapping visually diagrams the logical structure of reasoning using a box-and-arrow graph where nodes represent singular declarative propositions and directed links represent inferential support, objection, or rebuttal27. By offloading complex multi-premise structure onto a visual diagram, argument mapping frees working memory to evaluate logical validity27. Meta-analysis (Alvarez-Ortiz, 2007) indicates that courses using some argument mapping achieve critical thinking gains of 0.68 SD (CI [0.51, 0.86]), while courses featuring "lots of argument mapping practice" achieve 0.78 SD (CI [0.67, 0.89])—and up to 0.80 to 0.89 SD in van Gelder, Bissett, and Cumming's (2004) full-semester studies (roughly equivalent to a 90-point SAT gain and nearly three times the gain of standard coursework)27. Even when van Gelder was replaced by an outside postdoc to control for the "founder effect," the first-year class achieved a 0.72 SD gain104.
+2. The "Golden Rule" of Co-Premises and Automated Feedback: As van Gelder and Donohue explain, linear prose obscures whether two statements are independent reasons for a conclusion or helping co-premises that must work together92. Argument mapping enforces the "Golden Rule": every inference requires at least two co-premises, forcing the learner to surface unstated assumptions (enthymemes)92. Crucially, Butchart et al. (2009) found that students completing argument mapping exercises with automated feedback achieved a medium-to-large critical thinking gain of 0.45 SD, more than double the gain of students doing argument mapping without automated feedback (0.22 SD) or taking a standard module (0.19 SD)27.
+3. Your Obsidian + MegaMem (Graphiti) Workflow for Psychology & Philosophy: When studying a psychological or philosophical topic, begin with Schwartz and Bransford's (1998) Contrasting Cases ("detective story") preparation: have Claude present simplified datasets from two classic psychology experiments (e.g., contrasting schema-consistent vs. schema-intrusion recall from Bartlett, 1932) or two conflicting philosophical thought experiments before you read the textbook explanation28. Next, construct an explicit Argument Map in your Obsidian note using Mermaid syntax or Obsidian Canvas, separating singular declarative claims, co-premises, and rebuttals90. Then instruct Claude Code via MCP to act as your Butchart feedback engine, checking your map for missing co-premises, conflated reasons, or counter-evidence stored elsewhere in your vault, combined with Elaborative Interrogation ("Why does Theory X predict this outcome while Theory Y does not?")27. Finally, sync your note to MegaMem (Graphiti) so its bi-temporal graph edges (valid_at, invalid_at) record how your philosophical or theoretical stance evolves over months of study12.
+3.3 Category C: Language Learning (Usage, Comprehensible Input, and FSRS Lexical Graphs)
+As you noted, language learning differs fundamentally from concept-heavy subjects: explicit declarative knowledge (memorizing grammar rules or isolated flashcards) does not automatically convert into implicit procedural competence93. In Second Language Acquisition (SLA) research, Paul Nation's Four Strands Framework (Nation, 1996, 2007; Nation & Newton, 2009) demonstrates that a well-balanced language curriculum should divide total study time into roughly equal 25% proportions across four distinct strands36:
+1. Strand 1: Meaning-Focused Input (25% of Time — The 95%–98% Comprehensible Input Threshold):
+   * The SLA Evidence: Building on Stephen Krashen's Input Hypothesis (i+1), SLA research consistently shows that to acquire vocabulary and grammar implicitly from reading and listening, 90% to 98% (and ideally 95% to 98%) of the running words in the input must already be familiar to the learner34. However, a 2026 study evaluating AI language learning tools against Krashen's Input Hypothesis found that standard AI chatbots do not consistently calibrate language to the learner's optimal i+1 level because the model lacks ground-truth visibility into the user's exact vocabulary106.
+   * The MCP Solution: By connecting Claude to your Anki collection (AnkiMCP) via MCP99, your agent can query your actual learned/mature cards (find-notes / find-cards) and your currently due/learning cards99. You can then instruct Claude to generate a graded story, dialogue, or article on a topic you care about where 95%–98% of the words come strictly from your known Anki lexicon and the remaining 2%–5% (+1) feature your target words due that day—turning an uncalibrated LLM into a personalized comprehensible input generator34.
+2. Strand 2: Meaning-Focused Output (25% of Time — Swain's Pushed Output Hypothesis):
+   * The SLA Evidence: Merrill Swain's (1985) Comprehensible Output Hypothesis establishes that learners can often understand input by guessing from context without attending closely to syntax; only when learners are "pushed" to speak or write does their attention shift from semantic comprehension to syntactic processing, revealing exact structural gaps37.
+   * The MCP Solution: After reading or listening to your i+1 passage, engage in a roleplay or written summary with Claude where you must actively use the target structures95. Speaking each reviewed vocabulary item aloud in two distinct, self-generated sentences bridges the "understand-but-can't-speak" production gap94.
+3. Strand 3: Language-Focused Learning (25% of Time — FSRS Spaced Repetition & Lexical Graphs):
+   * The SLA Evidence: Deliberate study of vocabulary, pronunciation, and grammar should be capped at 25% of study time, targeting high-frequency vocabulary first37. Lexical threshold research indicates that 800–1,000 words support basic everyday survival conversation, ~2,000 word families unlock ~80% of written text and general conversation (achievable in 6–12 months at 10–25 new words/day), ~5,000 word families unlock ~95% of typical spoken language, and ~8,000–10,000 word families support academic and professional fluency35.
+   * FSRS Scheduling & Card Architecture: Modern Anki uses FSRS (Free Spaced Repetition Scheduler), built on Piotr Wozniak's DSR (Difficulty, Stability, Retrievability) memory model and stochastic shortest-path optimization (Ye, Su, & Cao, KDD 2022)13. Maintaining a 5,000-word deck at 90% desired retention with FSRS requires roughly 15–20 minutes per day13. Configure your MCP flashcard workflow to generate a 60% Recognition (L2 → L1) / 40% Production (L1 → L2) ratio (or a 3-way split for logographic languages: Character→Meaning, Character→Reading, Meaning→Character) using full i+1 context sentences rather than isolated words96. Pair Anki with an Obsidian Vocabulary Knowledge Graph that links words by morphological roots, cognates, and semantic fields (as explored in 2025 multilingual vocabulary KG studies, arXiv:2507.01872, and Settles & Meeder's trainable spaced repetition models)98.
+4. Strand 4: Fluency Development (25% of Time — 100% Familiar Speed Drills):
+   * The SLA Evidence: Nation stresses that if an activity includes unknown vocabulary or focuses on new grammar rules, it is not a fluency activity36. Fluency development requires four strict conditions: (1) 100% of the vocabulary and grammar is already familiar, (2) focus is purely on conveying meaning, (3) mild pressure is applied to process language faster than usual (such as Nation's 4/3/2 timed retelling or repeated speed reading), and (4) high volume36. Dedicate a quarter of your language sessions to timed chats or voice exchanges with Claude where the agent is forbidden from introducing new words and instead pushes your processing speed using your existing vocabulary36.
+4. The Concrete Technical Blueprint: Obsidian + Antigravity + Claude Code + Anki via MCP
+To put these AI and cognitive science principles into practice, you can connect local plain-text and database tools to Claude Code and Google Antigravity using the Model Context Protocol (MCP)15.
+  
+
+4.1 Orchestrating Google Antigravity + Claude Code Together
+Released in public preview by Google DeepMind in November 2025 and expanded throughout 2026, Google Antigravity is an agent-first IDE built on a full fork of VS Code combining an Editor View, an Agent Manager View (mission control for parallel asynchronous subagents), and an integrated Browser Subagent (/browser) that inspects running web apps and captures verification screenshots102. Meanwhile, Claude Code is Anthropic's terminal and IDE agent built on Claude Opus 4.5 / 4.6 and Claude Sonnet 4.616.
+Developer analyses from 2026 show that Antigravity and Claude Code have complementary strengths102:
+* Antigravity's Strengths (Macro-Comprehension, Visuals, & Parallel Subagents): Antigravity provides Gemini 3.1 Pro's 2-million-token context window (enabling holistic comprehension across massive textbooks, PDF collections, or entire codebases without chunking), parallel subagent orchestration (/teamwork and /boost), generative architecture/UI diagramming (via its built-in Nano Banana 2 image tool), and browser visual verification102. (Note: While a May 2026 practitioner blog noted early preview instability, high RAM usage, and initial MCP gaps in Antigravity102, official Google Antigravity documentation confirms full native MCP support across the App, IDE, CLI via /mcp, and Python SDK, paired with a fine-grained permission and container sandbox engine15).
+* Claude Code's Strengths (Precision Execution & Socratic Adherence): Claude Code excels at sequential, approval-based execution and terminal workflows, scoring 80.8% on SWE-bench compared to Antigravity's 76.2% on code-quality tasks102.
+You can combine them using two practical integration workflows:
+1. IDE Extension + Model Switching: Because Antigravity is a VS Code fork, you can install the official Claude Code extension inside Antigravity (Cmd+Shift+X → search "Claude Code" → open via the Spark icon)116, or switch Antigravity's built-in reasoning model selector between Gemini 3.1 Pro (High), Gemini 3.5 Flash, Claude Opus 4.6 / 5.5 (Thinking), Claude Sonnet 4.6 (Thinking), and GPT-OSS 120B (Medium)16. (Keep direct Claude Code CLI access configured with your own Anthropic account or API key as a fallback, as users running Claude models through Antigravity's infrastructure have occasionally experienced provider-level throttling during peak demand102).
+2. The Cross-Model Second-Opinion Loop (antigravity-claude-mcp): Using the open-source antigravity-claude-mcp stdio server (October 2026), Claude Code can call Google Antigravity's CLI (agy) as an MCP tool16. Run claude mcp add antigravity -- npx -y antigravity-claude-mcp in your terminal16. When you write a complex code trace, philosophical argument map, or study plan, Claude Code can invoke ask_antigravity (which defaults to Gemini 3.1 Pro High—an independent model family) to cross-check your logic or audit Claude's tutoring plan before you accept it16.
+4.2 Selecting Your MCP Servers for Obsidian and Anki
+Rather than installing overlapping plugins, combine four specialized MCP servers to cover filesystem speed, live Obsidian graph traversal, bi-temporal knowledge graph inference, and FSRS spaced repetition12:
+
+
+MCP Server Layer
+	Recommended 2026 Server Option(s)
+	Transport & Mechanism
+	Core Tools & Capabilities Exposed to Your Agent
+	Specific Value in Your Learning Stack
+	1. Fast Vault File & AST Layer
+	@modelcontextprotocol/server-filesystem or MCPVault (bitbonsai)
+	Local stdio (npx) directly over your vault folder17.
+	Direct Markdown CRUD (read_file, write_file, directory tree). MCPVault adds gray-matter AST parsing to preserve YAML frontmatter without reformatting17.
+	Works even when the Obsidian desktop app is closed; zero plugin overhead for fast agentic grep/glob search4.
+	2. Live Obsidian Graph & Query Layer
+	Semantic Notes Vault MCP (Plugin port 3001/3443) or Local REST API with MCP (v4.0+ at /mcp/)
+	In-plugin HTTP/HTTPS MCP server running inside Obsidian17.
+	8 Tool Families in Semantic Vault MCP: vault (13 actions incl. split/combine), edit (heading/block patch), graph (multi-hop link traversal & pathfinding between distant notes), dataview (DQL queries), bases, workflow121. (Add Graph Context for Claude Code to auto-inline depth-1 [[wikilinks]], ![[embeds]], and backlinks via /ide WebSocket122).
+	Gives your agent multi-hop pathfinding across your manual [[wikilinks]] and surgical section-level patching17.
+	3. Inferable Temporal Knowledge Graph
+	MegaMem (C-Bjorn/megamem-mcp via BRAT + Neo4j or FalkorDB)
+	Stateless Obsidian CLI (v1.12.4+) + Streamable HTTP MCP + SQLite sync.db hash tracking12.
+	24 MCP Tools (12 Graphiti temporal graph tools + 11 Obsidian CLI tools + 1 support tool): add_memory, search_memory_nodes, search_memory_facts, get_entity_edge, manage_sagas, plus Auto Schema Discovery from frontmatter and a Custom Ontology Manager that compiles domain schemas into typed Pydantic models12.
+	Implements Progressive Formalization: start with plain notes, then sync to a bi-temporal Graphiti KG that tracks how your mental models evolve over time12.
+	4. Spaced Repetition & FSRS Analytics
+	MichaelPrutkow/anki-for-claude or ankimcp/anki-mcp-server (AnkiWeb 124672614)
+	HTTP (127.0.0.1:3141 native add-on) or AnkiConnect (127.0.0.1:8765)14.
+	anki-for-claude provides FSRS review log diagnostics (stats) (ranking cards by FSRS difficulty, lapses, again rate, and leeches), a local browser draft preview (review) with Accept/Reject/Revise before committing, render_graph (Graphviz), pdf_figures, and coordinate-mapped image occlusion14. ankimcp exposes 53 tools for live in-chat quizzing and deck control114.
+	Eliminates flashcard creation friction while keeping a strict human approval gate and automating weekly FSRS leech repair14.
+	4.3 Vault Directory Topology and MCP Configuration (mcp_config.json)
+To prevent context window bloat while giving your agents clear read/write boundaries, organize your Obsidian vault using numbered topic prefixes (00- through 40-)4 and adapt Karpathy's three-layer LLM Wiki architecture so that you own the permanent conceptual writing while the AI owns the index, linting, and flashcards10:
+
+
+Vault Path / File
+	Layer & Ownership
+	Antigravity Permission Policy
+	Architectural Purpose in Your Learning Workflow
+	/AGENTS.md & /CLAUDE.md
+	Schema & Pedagogical Contract (Co-Evolved)
+	read_file (Allow) / write_file (Ask)
+	Always-on root instructions defining Socratic guardrails, AoT formatting, CAAM rules, and MCP tool sequences10.
+	/.agents/mcp_config.json
+	Workspace MCP Config
+	System Config
+	Registers local stdio and Streamable HTTP MCP servers for Antigravity IDE/CLI15.
+	/.agents/skills/<skill>/SKILL.md
+	Progressive-Disclosure Skills
+	read_file (Allow)
+	Modular skill bundles (bridge-concept, audit-argument-map, language-i-plus-1) loaded on demand to avoid prompt bloat (replaces legacy .agents/workflows/ deprecated Oct 19, 2026)124.
+	/00-index/00-start-here.md & index.md
+	Agent-Maintained Catalog
+	write_file (Allow)
+	Master domain map, active learning goals, and categorized 1-line summaries of every vault note read first during Agentic Search4.
+	/00-index/log.md & learner-profile.md
+	Chronological Log & Learner State
+	write_file (Allow)
+	Append-only timeline of ingests, pretests, and lint runs (log.md), plus git-tracked record of your current mastery and FSRS leeches10.
+	/10-raw-sources/ & assets/
+	Immutable Primary Sources
+	read_file (Allow) / write_file (Deny)
+	Clipped articles (Obsidian Web Clipper), textbooks, PDFs, and local images (Ctrl+Shift+D). Strictly read-only for AI agents10.
+	/20-scratchpad-pretests/
+	Human Pretest Workspace
+	read_file (Allow) / write_file (Ask)
+	Where you write 5-minute unassisted hypotheses on Contrasting Cases and trace predictions before the AI explains a concept5.
+	/30-permanent-zettelkasten/ (Subfolders: 31-programming-ai, 32-psychology-philosophy, 33-languages)
+	Human-Authored Permanent Notes
+	read_file (Allow) / write_file (Ask)
+	Your atomic notes, self-constructed Mermaid concept/argument maps, and i+1 output journals. AI may append critique blocks or [[wikilinks]] only with approval3.
+	/40-syntheses-and-reviews/
+	Agent Lint Reports & FSRS Audits
+	write_file (Allow)
+	Weekly FSRS leech diagnostic reports, cross-domain analogy maps, and ontology consistency checks10.
+	Configuring mcp_config.json and Permissions in Antigravity and Claude Code
+In Google Antigravity, configure your workspace servers in <workspace>/.agents/mcp_config.json (or globally in ~/.gemini/config/mcp_config.json) using command for local stdio servers and serverUrl for Streamable HTTP servers15:
+
+
+
+
+
+
+JSON
+{
+ "mcpServers": {
+   "obsidian-filesystem": {
+     "command": "npx",
+     "args": [
+       "-y",
+       "@modelcontextprotocol/server-filesystem",
+       "/Users/you/learning-vault"
+     ],
+     "timeoutSeconds": 180
+   },
+   "semantic-vault": {
+     "serverUrl": "http://127.0.0.1:3001/mcp",
+     "headers": {
+       "Authorization": "Bearer YOUR_SEMANTIC_VAULT_API_KEY"
+     }
+   },
+   "anki-mcp": {
+     "serverUrl": "http://127.0.0.1:3141/"
+   }
+ }
+}
+
+In Antigravity's Permission Engine, rules are evaluated in strict Deny > Ask > Allow priority order15. Configure your policy so agents can freely read your vault, run graph pathfinding, and update 00-index/, while permanently blocking edits to 10-raw-sources/ and prompting in Ask mode before touching 30-permanent-zettelkasten/15:
+
+
+
+
+
+
+JSON
+{
+ "allow": [
+   "read_file(/Users/you/learning-vault)",
+   "write_file(/Users/you/learning-vault/00-index/)",
+   "write_file(/Users/you/learning-vault/40-syntheses-and-reviews/)",
+   "mcp(semantic-vault/graph)",
+   "mcp(semantic-vault/dataview)",
+   "mcp(anki-mcp/*)"
+ ],
+ "ask": [
+   "write_file(/Users/you/learning-vault/30-permanent-zettelkasten/)"
+ ],
+ "deny": [
+   "write_file(/Users/you/learning-vault/10-raw-sources/)",
+   "command(rm -rf)"
+ ]
+}
+
+In Claude Code, register the corresponding servers and the Antigravity second-opinion bridge via the CLI16:
+
+
+
+
+
+
+Bash
+claude mcp add --scope user obsidian-files -- npx -y @modelcontextprotocol/server-filesystem /Users/you/learning-vault
+claude mcp add --scope user --transport http obsidian-graph http://127.0.0.1:3001/mcp --header "Authorization: Bearer YOUR_KEY"
+claude mcp add --scope user --transport http anki http://127.0.0.1:3141/
+claude mcp add --scope user antigravity -- npx -y antigravity-claude-mcp
+
+4.4 Designing Your AGENTS.md / CLAUDE.md Pedagogical Contract
+Because Antigravity automatically loads /AGENTS.md as an always_on rule across your workspace (and Claude Code loads /CLAUDE.md)10, embedding explicit pedagogical constraints in this file prevents your agents from slipping into answer-giving "crutch" mode18. Your /AGENTS.md contract should enforce five operational rules:
+1. The Inverted LLM Wiki Rule (Protecting the Generation Effect): Instruct the agent that it is strictly forbidden from drafting or summarizing permanent concept notes in 30-permanent-zettelkasten/2. You must author the core explanation and concept/argument maps in your own words; the agent may only append a ## Socratic Critique & Missing Links block, suggest [[wikilinks]], and maintain 00-index/index.md and log.md10.
+2. Phase 1 — Mandatory Contrasting Cases & Brain-First Pretest: Whenever you ask to learn a new concept, the agent must first query 00-index/index.md, semantic-vault (graph pathfinder), and MegaMem (search_memory_nodes) to locate the closest prerequisite concepts you already know10. Before explaining the new concept, the agent must present two short Contrasting Cases (one explained by your existing vault note, and one exhibiting a novel behavior or contradiction) and wait for you to write a 3–5 sentence hypothesis or trace prediction in 20-scratchpad-pretests/5.
+3. Phase 2 — Structure-Mapping & L1–L3 Progressive Scaffolding: After reading your pretest attempt, the agent bridges to the new concept using Gentner's Structure-Mapping Theory (explicitly mapping higher-order causal or mathematical relations from your existing note rather than surface metaphors)82. During problem-solving or debugging, the agent must follow the Wharton GPT Tutor and PyPLAS 3-Level Progressive Hint protocol: Level 1 (conceptual invariant hint) → Level 2 (strategic direction) → Level 3 (error diagnostic), never outputting the complete solution upfront23.
+4. Phase 3 — Domain-Specific Verification & Cross-Model Audit:
+   * For Programming & AI: Require every note in 31-programming-ai/ to separate Knowledge-Level Invariants (Why) from Symbol-Level Execution (How)30, include a self-drawn Mermaid execution trace, and pass a cross-model review via ask_antigravity (Gemini 3.1 Pro)16.
+   * For Psychology & Philosophy: Require every note in 32-psychology-philosophy/ to include a box-and-arrow Argument Map27. The agent audits the map using the CAAM Golden Rule (flagging unstated co-premises/enthymemes and checking for contradicting studies in your vault) and syncs the timestamped propositions to MegaMem (Graphiti)12.
+   * For Language Learning: The agent queries anki-mcp for your mature (prop:ivl>=21) and due (is:due) vocabulary to generate 95%–98% comprehensible input (i+1) passages, followed by a Swain Pushed Output writing/speaking prompt and a timed 100%-known Fluency drill34.
+5. Phase 4 — Human-Gated FSRS Flashcard Staging: Once you finish writing your permanent note, the agent drafts 3–5 atomic flashcards (60% recognition, 40% production/cloze, one fact per card, zero list cards) into the anki-for-claude local browser preview (review tool) so you can accept, reject, or revise each card before committing to Anki14.
+4.5 Your Step-by-Step Daily & Weekly Learning Loop
+With this system wired together, your routine follows a tight, low-friction cycle:
+1. Daily FSRS Review & Spoken Output (15–20 Minutes): Open Anki and complete your daily FSRS review queue (targeting 90% retention; keep new additions to 10–20 cards/day so total review time stays under 20 minutes)13. On language cards, speak two distinct sentences aloud per word to reinforce active production94. Flag any card that feels vague or repeatedly lapses with a red flag14.
+2. Source Ingestion & Macro-Planning (5 Minutes): Save articles or papers into 10-raw-sources/ via Obsidian Web Clipper10. When starting a large multi-chapter textbook or unfamiliar codebase, open Google Antigravity (using Gemini 3.1 Pro's 2M token context) to map the high-level dependency tree into 00-index/102.
+3. Active Bridging & Socratic Practice (30–45 Minutes): Invoke your /bridge-concept skill in Claude Code or Antigravity124. Complete your 5-minute unassisted Contrasting Case pretest in 20-scratchpad-pretests/ to trigger the Brain-to-LLM neural engagement pattern and create "A Time for Telling"5. Work through the agent's Structure-Mapping analogy and L1–L3 progressive hints, using Antigravity's browser/terminal sandbox for code execution tracing or ask_antigravity for a second-model perspective16.
+4. Learner-Authored Zettel & Bi-Temporal Sync (10 Minutes): Write a 200–400 word permanent note in 30-permanent-zettelkasten/ in your own words, including your self-constructed Mermaid concept or argument map3. Have Claude run its automated critique and ontology lint pass, approve the staged flashcards in the anki-for-claude browser preview, and run sync_obsidian_note in MegaMem to commit your newly formed knowledge schema into your Graphiti bi-temporal graph12.
+5. Weekly FSRS Leech & Vault Lint Pass (15 Minutes Weekly): Every Sunday, run /anki:weekly-review alongside a vault lint pass10. The anki-for-claude stats tool analyzes your FSRS review logs (difficulty, lapses, answer time, and red flags) to diagnose why specific leeches are failing, drafts card splits or Graphviz visual diagrams (render_graph), and identifies orphan notes or evolving conceptual contradictions across your Obsidian knowledge graph10.
+Works cited
+1. Graph RAG in Production: Comparing Microsoft GraphRAG, https://www.llms.blog/posts/graph-rag-in-production-comparing-microsoft-graphrag-lightrag-fast-graphrag-and-hipporag-architecture-indexing-overhead-and-multi-hop-retrieval-economics
+2. The Generation Effect: Why You Remember What You Create, https://chapterly.ai/blog/generation-effect-create-to-remember
+3. (PDF) Concept mapping in STEM education: a meta-analysis of its, https://www.researchgate.net/publication/392898236_Concept_mapping_in_STEM_education_a_meta-analysis_of_its_impact_on_students'_achievement_2004-2023
+4. You Probably Don't Need RAG for Your Agent's Knowledge Base, https://www.landeranalytics.com/post/you-probably-don-t-need-rag-for-your-agent-s-knowledge-base
+5. (PDF) Your Brain on ChatGPT: Accumulation of Cognitive Debt, https://www.researchgate.net/publication/392560878_Your_Brain_on_ChatGPT_Accumulation_of_Cognitive_Debt_when_Using_an_AI_Assistant_for_Essay_Writing_Task
+6. Knowledge Graph vs RAG: When Each One Wins (2026) - Atlan, https://atlan.com/know/knowledge-graphs-vs-rag-for-ai/
+7. Obsidian, Wikis, and Agentic RAG: Which Knowledge Base Gives, https://medium.com/kairi-ai/obsidian-wikis-and-agentic-rag-which-knowledge-base-gives-you-the-edge-dd496914404e
+8. RAG vs. Agent Memory vs. LLM Wiki: A Practical Comparison, https://dev.to/vishalmysore/rag-vs-agent-memory-vs-llm-wiki-a-practical-comparison-1oo6
+9. Mastering Personal Knowledge Management with Obsidian and AI, https://ericmjl.github.io/blog/2026/3/6/mastering-personal-knowledge-management-with-obsidian-and-ai/
+10. LLM Wiki - Karpathy - GitHub Gist, https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f
+11. From RAG to Memory: Non-Parametric Continual Learning for Large, https://icml.cc/virtual/2025/poster/45585
+12. GitHub - C-Bjorn/MegaMem: Transform your Obsidian vault into a, https://github.com/C-Bjorn/MegaMem
+13. The Power of Anki: Why Spaced Repetition Works, https://ankimcp.ai/docs/concepts/power-of-anki/
+14. Anki for Claude | MCP Servers - LobeHub, https://lobehub.com/mcp/michaelprutkow-anki-for-claude/
+15. MCP | Google Antigravity Docs, https://antigravity.google/docs/mcp/
+16. antigravity-claude-mcp | MCP Servers - LobeHub, https://lobehub.com/mcp/arjunthilakeros-antigravity-claude-mcp
+17. Best Obsidian MCP Server: 4 Compared + Setup (2026) - ContextBolt, https://contextbolt.com/blog/obsidian-mcp-claude/
+18. Generative AI without guardrails can harm learning: Evidence from, https://www.researchgate.net/publication/393011815_Generative_AI_without_guardrails_can_harm_learning_Evidence_from_high_school_mathematics
+19. AI Tutoring Outperforms Active Learning: Harvard RCT | Carna, https://carna.ai/en/blog/ai-tutoring-outperforms-active-learning/
+20. The critical-thinking paradox in generative AI-integrated learning, https://pmc.ncbi.nlm.nih.gov/articles/PMC13521781/
+21. Your Brain on ChatGPT: Accumulation of Cognitive Debt when, https://medium.com/@EleventhHourEnthusiast/your-brain-on-chatgpt-accumulation-of-cognitive-debt-when-using-an-ai-assistant-for-essay-writing-253fb48d0863
+22. Your Brain on ChatGPT: Accumulation of Cognitive Debt when, https://www.media.mit.edu/publications/your-brain-on-chatgpt/
+23. Generative AI Without Guardrails Can Harm Learning, https://hamsabastani.github.io/education_llm.pdf
+24. (PDF) AI tutoring outperforms in-class active learning - ResearchGate, https://www.researchgate.net/publication/392839220_AI_tutoring_outperforms_in-class_active_learning_an_RCT_introducing_a_novel_research-based_design_in_an_authentic_educational_setting
+25. Artificial intelligence, cognitive offloading and implications for ... - UTS, https://www.uts.edu.au/news/2026/03/experts-warn-unstructured-ai-use-in-schools-risks-cognitive-atrophy/contentassets/ai-cognitive-offloading-and-implications-for-education.pdf
+26. The cognitive paradox of AI in education: between enhancement, https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2025.1550621/full
+27. The promotion of critical thinking skills through argument mapping, https://eprints.teachingandlearning.ie/4010/1/Dwyer%20et%20al%202011%20THE%20PROMOTION%20OF%20CRITICAL%20THINKING%20SKILLS%20THROUGH%20ARGUMENT%20MAPPING.pdf
+28. A Time for Telling - AAA Lab, https://aaalab.stanford.edu/papers/time_for_telling.pdf
+29. AI-Assisted Coding: The New Abstraction Layer | by Alec Yu | Medium, https://medium.com/@alecyuverymuch/ai-assisted-coding-the-new-abstraction-layer-5f6b247c556e
+30. Abstraction of Thought Makes AI Better Reasoners, https://bennycheung.github.io/abstraction-of-thought-makes-ai-better-reasoners
+31. A Novice-Friendly Answer Interface with Code Behavior ... - MDPI, https://www.mdpi.com/2078-2489/17/5/509
+32. Comprehension Debt in GenAI-Assisted Software Engineering, https://arxiv.org/html/2604.13277v1
+33. Improving critical thinking using web based argument mapping, https://openresearch.newcastle.edu.au/articles/journal_contribution/Improving_critical_thinking_using_web_based_argument_mapping_exercises_with_automated_feedback/28978238/1/files/54341462.pdf
+34. Why the input we give our learners must be 95-98% comprehensible, https://gianfrancoconti.com/2025/02/27/why-the-input-we-give-our-learners-must-be-95-98-comprehensible-in-order-to-enhance-language-acquisition-the-theory-and-the-research-evidence/
+35. From Zero to Fluent: How to Actually Learn a Language with Spaced, https://neurako.com/blog/language-learning-spaced-repetition-flashcards-2026
+36. The four strands - Victoria University of Wellington, https://www.wgtn.ac.nz/lals/resources/paul-nations-resources/paul-nations-publications/publications/documents/2007-Four-strands.pdf
+37. The Four Strands of Language Learning - Biblingo, https://biblingo.com/the-four-strands-of-language-learning
+38. Mem0 vs Zep vs Letta vs Cognee: Which to Use in 2026, https://particula.tech/blog/agent-memory-frameworks-tested-mem0-zep-letta-cognee-2026
+39. Graph Database vs. Knowledge Graph vs. GraphRAG vs. Context, https://cogniswitch.ai/guides/graph-database-vs-knowledge-graph
+40. LightRAG and GraphRAG: The New Area of RAG Applications, https://towardsai.com/p/machine-learning/lightrag-and-graphrag-the-new-area-of-rag-applications-2
+41. When Does GraphRAG Outperform Traditional RAG?, https://www.persistent.com/blogs/when-does-graphrag-outperform-traditional-rag/
+42. LightRAG vs Microsoft GraphRAG in 2026: The Costs We Could, https://dev.to/jangwook_kim_e31e7291ad98/lightrag-vs-microsoft-graphrag-in-2026-the-costs-we-could-verify-and-the-benchmark-numbers-we-5bci
+43. HippoRAG: Neurobiologically Inspired Long-Term Memory for Large, https://arxiv.org/abs/2405.14831
+44. hipporag · PyPI, https://pypi.org/project/hipporag/
+45. HippoRAG: Neurobiologically Inspired Long-Term Memory for Large, https://arxiv.org/html/2405.14831v2
+46. Non-Parametric Continual Learning for Large Language Models, https://arxiv.org/html/2502.14802v2
+47. Ontology vs Knowledge Graph for Enterprise AI | TigerGraph, https://www.tigergraph.com/blog/ontology-vs-knowledge-graph-enterprise-ai/
+48. Contextual GraphRAG and Its Evolution, https://graphrag.info/2026/02/11/contextual-graph-rag-and-its-evolution/
+49. Neuro-Symbolic Knowledge Graph Construction via Ontology ... - arXiv, https://arxiv.org/html/2605.29168v1
+50. Agent memory: Letta vs Mem0 vs Zep vs Cognee - Community, https://forum.letta.com/t/agent-memory-letta-vs-mem0-vs-zep-vs-cognee/88
+51. Mem0 vs Zep vs Letta: which agent memory framework to use?, https://zensation.ai/en/vergleich/agent-memory-frameworks
+52. Mem0 vs Zep vs Letta vs Cognee vs Supermemory (September 2026), https://mnemoverse.com/docs/library/ai-memory-solutions-2026-q3
+53. Zep vs Mem0: Which AI Memory Layer Should You Choose?, https://mem0.ai/library/agent-memory/zep-vs-mem0-which-ai-memory-layer-should-you-choose
+54. Knowledge Graphs vs. simple Markdown: Are the token savings, https://www.reddit.com/r/Rag/comments/1tnbsfj/knowledge_graphs_vs_simple_markdown_are_the_token/
+55. AI Agent Memory vs RAG vs a Plain Markdown File (2026) - MDflow, https://mdflow.cz/blog/ai-agent-memory-vs-rag-vs-markdown
+56. An Empirical Study of Schema Theory and Its Role in Reading, https://www.academypublication.com/issues2/jltr/vol06/06/24.pdf
+57. Desirable Difficulties: Which Effort AI Must Not Replace, https://impulseducacio.org/en/desirable-difficulties-ai/
+58. AI-Supported Socratic Questioning and Instructional Scaffolding, https://spark.bethel.edu/cgi/viewcontent.cgi?article=2296&context=etd
+59. Overview ‹ Your Brain on ChatGPT - MIT Media Lab, https://www.media.mit.edu/projects/your-brain-on-chatgpt/overview/
+60. The Student Brain in the Age of Generative AI - IE University, https://www.ie.edu/center-for-health-and-well-being/blog/the-student-brain-in-the-age-of-generative-ai/
+61. https://www.apa.org/monitor/2026/07-08/ai-job-skills-thinking
+62. What the Harvard AI Tutor Trial Really Showed (and What It Means, https://www.iatrox.com/blog/harvard-ai-tutor-trial-what-it-showed-question-banks
+63. Harvard just proved AI tutors beat classrooms. Now what? - Reddit, https://www.reddit.com/r/artificial/comments/1q4t8b5/harvard_just_proved_ai_tutors_beat_classrooms_now/
+64. (PDF) AI Tutoring Outperforms Active Learning - ResearchGate, https://www.researchgate.net/publication/380587627_AI_Tutoring_Outperforms_Active_Learning
+65. Harvard students learned more than twice as much with an AI tutor, https://timesofindia.indiatimes.com/education/news/harvard-students-learned-more-than-twice-as-much-with-an-ai-tutor-what-the-experiment-reveals-about-the-future-of-college-education/articleshow/134555185.cms
+66. The Effect of AI Based Scaffolding on Problem Solving and, https://thecrsss.com/index.php/Journal/article/download/749/770/1617
+67. New Findings Inform the Laptop versus Longhand Note-Taking, https://www.learningscientists.org/blog/2019/2/21-1
+68. How Much Mightier Is the Pen than the Keyboard for Note-Taking? A, https://www.researchgate.net/profile/Kayla-Morehead/publication/330856100_How_Much_Mightier_Is_the_Pen_than_the_Keyboard_for_Note-Taking_A_Replication_and_Extension_of_Mueller_and_Oppenheimer_2014/links/5c5c820aa6fdccb608af3927/How-Much-Mightier-Is-the-Pen-than-the-Keyboard-for-Note-Taking-A-Replication-and-Extension-of-Mueller-and-Oppenheimer-2014.pdf
+69. Longhand versus Laptop Note Taking and Lecture Rate Influence, https://digitalcommons.unl.edu/context/dissunl/article/1080/viewcontent/1071916.pdf
+70. A Beginner's Guide to the Zettelkasten Method | Zenkit, https://zenkit.com/en/blog/a-beginners-guide-to-the-zettelkasten-method/
+71. Zettelkasten 101: Smart Note-Taking System of Niklas Luhmann, https://www.sloww.co/zettelkasten/
+72. Running Head: STUDYING AND CONSTRUCTING CONCEPT MAPS, https://summit.sfu.ca/_flysystem/fedora/sfu_migrate/17789/schroedernesbitanguianoadesope2017.pdf
+73. Concept mapping Details - Visible Learning MetaX, https://www.visiblelearningmetax.com/influences/view/concept_mapping
+74. Learning Theory - Schema Theory - Education, https://education.stateuniversity.com/pages/2175/Learning-Theory-SCHEMA-THEORY.html
+75. Strengthening the Student Toolbox - ERIC, https://files.eric.ed.gov/fulltext/EJ1021069.pdf
+76. Effective learning techniques for students: Currently reading, https://mirjamglessmer.com/2022/05/15/effective-learning-techniques-for-students-currently-reading-dunlosky-et-al-2013/
+77. Improving Students' Learning with Effective Learning Techniques, https://dev.taleafrica.com/2021/03/29/improving-students-learning-with-effective-learning-techniques-promising-directions-from-cognitive-and-educational-psychology/
+78. Testing Effect: Retrieval Practice Strategies for Teachers, https://www.structural-learning.com/post/testing-effect-retrieval-practice
+79. Learning English with AI and spaced repetition | LearnMe PRO, https://learnme.pro/en/knowledge-base/use-ai-spaced-repetition-to-learn-english
+80. Elaboration and Elaborative Interrogation - LITFL, https://litfl.com/elaboration-and-elaborative-interrogation/
+81. Ineffective Study Methods, https://skhs.queensu.ca/sites/skhswww/files/uploaded_files/Learning%20tips%20and%20trips/6-Ineffective-Study-Methods.pdf
+82. Analogical Reasoning and Conceptual Change: A Case Study of, https://groups.psych.northwestern.edu/gentner/papers/GentnerKeplerJLS97.pdf
+83. Analogical Reasoning in LLMs - Medium, https://medium.com/@dickson.lukose/analogical-reasoning-d432b7105725
+84. Investigating Analogical Reasoning in Large Language Models, https://ojs.aaai.org/index.php/AAAI/article/view/40414/44375
+85. Towards Cognitively-aligned AI with Analogical Reasoning Abilities, https://ijcai.org/proceedings/2026/944
+86. Article Summary: Schwartz & Bransford (1998) A Time for Telling, https://laurenmarg.com/2023/05/03/article-summary-schwartz-bransford-1998-a-time-for-telling-constructivism/
+87. (PDF) Practicing Versus Inventing With Contrasting Cases, https://www.researchgate.net/publication/232542083_Practicing_Versus_Inventing_With_Contrasting_Cases_The_Effects_of_Telling_First_on_Learning_and_Transfer
+88. (PDF) Effects of Comparing Contrasting Cases on Learning From, https://www.researchgate.net/publication/277668862_Effects_of_Comparing_Contrasting_Cases_on_Learning_From_Subsequent_Explanations
+89. Exploring the Potential of Artificial Intelligence Program Generators, https://www.repository.cam.ac.uk/bitstreams/d86ab1e5-0aaa-4492-8a48-a832b94a578c/download
+90. From Dead PDFs to a Living Knowledge Graph: How I Turned Data, https://jiradett.medium.com/from-dead-pdfs-to-a-living-knowledge-graph-how-i-turned-data-engineering-docs-into-a-self-updating-129981d3968b
+91. a bloom-based redesign for learning programming with genai, https://end-educationconference.org/wp-content/uploads/2026/09/2026V1END025.pdf
+92. 10. Using Computer-Aided Argument Mapping to Teach Reasoning, https://ecampusontario.pressbooks.pub/criticalthinking1234/chapter/introduction/
+93. Comprehensible input with NO grammar/vocab study - Reddit, https://www.reddit.com/r/languagelearning/comments/1ahm2xk/comprehensible_input_with_no_grammarvocab_study/
+94. Spaced Repetition and AI: The Science of Remembering English, https://www.talkdrill.com/blog/spaced-repetition-ai-learning/
+95. Nation, Paul. (1996) The Four Strands of a Language Course, https://www.wgtn.ac.nz/lals/resources/paul-nations-resources/paul-nations-publications/publications/documents/1996-Four-strands.pdf
+96. Spaced Repetition for Language Learning: The Complete Guide, https://studycardsai.com/blog/spaced-repetition-for-language-learning
+97. Spaced Repetition for Vocabulary: What Research Says | NoteLyn AI, https://www.notelyn.com/blog/spaced-repetition-effectiveness-vocabulary-learning-research
+98. DIY-MKG: An LLM-Based Polyglot Language Learning System - arXiv, https://arxiv.org/html/2507.01872v1
+99. Anki MCP Server (ankimcp.ai) – Connect Claude, ChatGPT & AI to, https://ankiweb.net/shared/info/124672614
+100. (PDF) A Study on How Free Use of LLMs Assists Novices with Code, https://www.researchgate.net/publication/404601577_A_Study_on_How_Free_Use_of_LLMs_Assists_Novices_with_Code_Comprehension_Tasks
+101. Uncovering Students' Mental Models of Generative Artificial ... - arXiv, https://arxiv.org/pdf/2607.11692
+102. Google Antigravity + Claude Is the Hybrid AI Dev Setup Nobody, https://medium.com/@karthikmulugu/google-antigravity-claude-is-the-hybrid-ai-dev-setup-nobody-expected-e19f505b0a24
+103. (PDF) Using Argument Mapping to Improve Critical Thinking Skills, https://www.researchgate.net/publication/304805904_Using_Argument_Mapping_to_Improve_Critical_Thinking_Skills
+104. (PDF) Argument Maps Improve Critical Thinking - ResearchGate, https://www.researchgate.net/publication/28763750_Argument_Maps_Improve_Critical_Thinking
+105. Four Strands of Language Learning | PDF | Fluency - Scribd, https://www.scribd.com/presentation/473603092/four-strands-nation-and-newton
+106. Evaluating AI Language Learning Tools through Krashen's Input, https://www.researchgate.net/publication/410205238_Artificial_Intelligence_and_Comprehensible_Input_in_Second_Language_Acquisition_Evaluating_AI_Language_Learning_Tools_through_Krashen's_Input_Hypothesis
+107. Anki MCP Server, https://mcpservers.org/servers/johwiebe/anki-mcp
+108. Best AI for Language Immersion Programs in 2026 - EduGenius, https://www.edugenius.app/blog/best-ai-for-language-immersion-programs
+109. Repetition Works! How To Learn a New Language with Spaced, https://lingvist.com/blog/spaced-repetition-in-learning/
+110. How to use the next-generation spaced repetition algorithm FSRS, https://medium.com/@JarrettYe/how-to-use-the-next-generation-spaced-repetition-algorithm-fsrs-on-anki-5a591ca562e2
+111. How FSRS Works: The Tiny Memory Model Inside Anki - YouTube, https://m.youtube.com/watch?v=VV0uti-b4VY
+112. A Trainable Spaced Repetition Model for Language Learning, https://www.researchgate.net/publication/306093511_A_Trainable_Spaced_Repetition_Model_for_Language_Learning
+113. Analyse and balance your Chinese learning with Paul Nation's four, https://www.hackingchinese.com/analyse-and-balance-your-chinese-learning-with-paul-nations-four-strands/
+114. Anki MCP: Setup Guide + Best Servers (2026) - ContextBolt, https://contextbolt.com/blog/anki-mcp/
+115. Antigravity Meets Claude Code — The Ultimate Shortcut to Build, https://juliangoldie.com/antigravity-claude-code/
+116. Antigravity + Claude Code Integration: Overview, Setup and Sample, https://scuti.asia/antigravity-claude-code-integration-overview-setup-and-sample-app/
+117. Custom subagents | Google Antigravity Docs, https://antigravity.google/docs/subagents/
+118. Choose a model | Google Antigravity Docs, https://antigravity.google/docs/models/
+119. Teamwork agent teams (/teamwork) | Google Antigravity Docs, https://antigravity.google/docs/teamwork/
+120. Claude Code vs Antigravity: Terminal Agent or Agent IDE | Shiplight AI, https://www.shiplight.ai/blog/claude-code-vs-antigravity
+121. https://community.obsidian.md/plugins/semantic-vault-mcp
+122. Graph Context for Claude Code - Obsidian Plugin, https://community.obsidian.md/plugins/graph-context-for-claude-code
+123. Rules | Google Antigravity Docs, https://antigravity.google/docs/rules/
+124. Workflows to skills migration | Google Antigravity Docs, https://antigravity.google/docs/migration/workflows-to-skills/
+125. Agent skills | Google Antigravity Docs, https://antigravity.google/docs/skills/
+126. Workflows | Google Antigravity Docs, https://antigravity.google/docs/ide/workflows/
+127. The Zettelkasten Method Unleashed: Enjoy Better Note-Taking Fast, https://www.magneticmemorymethod.com/zettelkasten/
