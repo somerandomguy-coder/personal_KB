@@ -19,6 +19,11 @@ ALLOWED_DOMAINS: set[str] = {
     "general",
 }
 
+SYSTEM_FILES: set[str] = {
+    "AGENTS.md",
+    "CLAUDE.md",
+}
+
 
 class MigrationEngine:
     """Coordinates vault synchronization, projection rebuilding, and vault schema linting."""
@@ -184,6 +189,10 @@ class MigrationEngine:
 
         # Phase 2: validate frontmatter schema and wikilinks
         for file_path, doc_id, content, fm_dict in file_data:
+            if file_path.name in SYSTEM_FILES:
+                # System instructions/contracts are exempt from note frontmatter requirements
+                continue
+
             fm_match = VaultParser.FRONTMATTER_REGEX.match(content)
             if not fm_match:
                 issues.append(
