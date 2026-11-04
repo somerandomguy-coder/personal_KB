@@ -1,0 +1,271 @@
+"""Unit tests for PKB CLI Tooling & Local Web Dashboard."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import pytest
+from click.testing import CliRunner
+from fastapi.testclient import TestClient
+
+from pkb.cli import cli
+from pkb.dashboard import create_dashboard_app
+
+
+@pytest.fixture
+def test_vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Fixture creating a test vault with sample notes and mock projections enabled."""
+    monkeypatch.setenv("PKB_MOCK_PROJECTIONS", "1")
+    vault = tmp_path / "vault"
+    vault.mkdir()
+
+    note1 = vault / "note1.md"
+    note1.write_text(
+        "---\ntitle: Attention Mechanism\ndomain: programming-ai\n---\n"
+        "# Attention Mechanism\n"
+        "Softmax attention computes alignment weights over key vectors. Links to [[Cognitive Load]].",
+        encoding="utf-8",
+    )
+
+    note2 = vault / "note2.md"
+    note2.write_text(
+        "---\ntitle: Cognitive Load\ndomain: psychology-philosophy\n---\n"
+        "# Cognitive Load\n"
+        "Working memory limits human chunk processing. Links to [[Attention Mechanism]].",
+        encoding="utf-8",
+    )
+
+    return vault
+
+
+# ==============================================================================
+# CLI Group & Help Tests
+# ==============================================================================
+
+def test_cli_help():
+    """Verify CLI main group options and subcommand registration."""
+    runner = CliRunner()
+    result = runner.invoke(cli, ["--help"])
+    assert result.exit_code == 0
+    assert "status" in result.output
+    assert "index" in result.output
+    assert "rebuild-projection" in result.output
+    assert "lint" in result.output
+    assert "serve" in result.output
+
+
+def test_cli_serve_help():
+    """Verify pkb serve help displays transport and port flags."""
+    runner = CliRunner()
+    result = runner.invoke(cli, ["serve", "--help"])
+    assert result.exit_code == 0
+    assert "--transport" in result.output
+    assert "--port" in result.output
+
+
+# ==============================================================================
+# CLI Command Tests: index, status, rebuild-projection, lint
+# ==============================================================================
+
+def test_cli_index_and_status(test_vault: Path):
+    """Test incremental indexing followed by status reporting."""
+    runner = CliRunner()
+
+    # Initial status on unindexed vault
+    res_status_empty = runner.invoke(cli, ["--vault", str(test_vault), "status"])
+    assert res_status_empty.exit_code == 0
+    assert "Total Documents: 0" in res_status_empty.output or "0" in res_status_empty.output
+
+    # Run index command
+    res_index = runner.invoke(cli, ["--vault", str(test_vault), "index"])
+    assert res_index.exit_code == 0
+    assert "added=2" in res_index.output or "added: 2" in res_index.output or "2" in res_index.output
+
+    # Check status again after indexing
+    res_status = runner.invoke(cli, ["--vault", str(test_vault), "status"])
+    assert res_status.exit_code == 0
+    assert "2" in res_status.output
+    assert "programming-ai" in res_status.output
+    assert "psychology-philosophy" in res_status.output
+
+
+def test_cli_index_full(test_vault: Path):
+    """Test full index scan with --full option."""
+    runner = CliRunner()
+
+    # First initial index
+    runner.invoke(cli, ["--vault", str(test_vault), "index"])
+
+    # Full index
+    res_full = runner.invoke(cli, ["--vault", str(test_vault), "index", "--full"])
+    assert res_full.exit_code == 0
+    assert "2" in res_full.output
+
+
+def test_cli_rebuild_projection(test_vault: Path):
+    """Test rebuilding individual and all projections."""
+    runner = CliRunner()
+
+    # Index first
+    runner.invoke(cli, ["--vault", str(test_vault), "index"])
+
+    # Rebuild hybrid
+    res_hybrid = runner.invoke(cli, ["--vault", str(test_vault), "rebuild-projection", "hybrid"])
+    assert res_hybrid.exit_code == 0
+    assert "hybrid" in res_hybrid.output
+    assert "2" in res_hybrid.output
+
+    # Rebuild hipporag
+    res_hippo = runner.invoke(cli, ["--vault", str(test_vault), "rebuild-projection", "hipporag"])
+    assert res_hippo.exit_code == 0
+    assert "hipporag" in res_hippo.output
+    assert "2" in res_hippo.output
+
+    # Rebuild all
+    res_all = runner.invoke(cli, ["--vault", str(test_vault), "rebuild-projection", "all"])
+    assert res_all.exit_code == 0
+    assert "2" in res_all.output
+
+    # Rebuild invalid projection should fail with non-zero exit code
+    res_invalid = runner.invoke(cli, ["--vault", str(test_vault), "rebuild-projection", "nonexistent"])
+    assert res_invalid.exit_code != 0
+
+
+def test_cli_lint_clean_and_dirty(test_vault: Path):
+    """Test pkb lint exits with 0 on clean vault and 1 on broken vault."""
+    runner = CliRunner()
+
+    # Clean vault lint
+    res_clean = runner.invoke(cli, ["--vault", str(test_vault), "lint"])
+    assert res_clean.exit_code == 0
+    assert "clean" in res_clean.output.lower() or "0" in res_clean.output
+
+    # Add a file with broken link and missing domain
+    bad_file = test_vault / "broken.md"
+    bad_file.write_text(
+        "---\ntitle: Broken Note\n---\n# Broken\nLinks to [[NonExistentDestination]].",
+        encoding="utf-8",
+    )
+
+    res_dirty = runner.invoke(cli, ["--vault", str(test_vault), "lint"])
+    assert res_dirty.exit_code == 1
+    assert "Broken Note" in res_dirty.output or "NonExistentDestination" in res_dirty.output or "domain" in res_dirty.output
+
+
+# ==============================================================================
+# Dashboard API Tests (FastAPI TestClient)
+# ==============================================================================
+
+def test_dashboard_api_status(test_vault: Path):
+    """Test GET /api/status returns ledger metrics and projection status."""
+    runner = CliRunner()
+    runner.invoke(cli, ["--vault", str(test_vault), "index"])
+
+    app = create_dashboard_app(vault_path=test_vault)
+    client = TestClient(app)
+
+    response = client.get("/api/status")
+    assert response.status_code == 200
+    data = response.json()
+    assert "vault_path" in data
+    assert data["total_documents"] == 2
+    assert data["synced_documents"] == 2
+    assert "domains" in data
+    assert "projection_status" in data
+
+
+def test_dashboard_api_graph(test_vault: Path):
+    """Test GET /api/graph returns nodes and edges formatted for Cytoscape and D3."""
+    runner = CliRunner()
+    runner.invoke(cli, ["--vault", str(test_vault), "index"])
+
+    app = create_dashboard_app(vault_path=test_vault)
+    client = TestClient(app)
+
+    response = client.get("/api/graph")
+    assert response.status_code == 200
+    data = response.json()
+
+    # Must contain nodes and edges / links
+    assert "nodes" in data
+    assert "edges" in data
+    assert len(data["nodes"]) > 0
+    assert len(data["edges"]) > 0
+
+    # Cytoscape elements structure
+    assert "elements" in data
+    assert "nodes" in data["elements"]
+    assert "edges" in data["elements"]
+
+    node_ids = [n["id"] for n in data["nodes"]]
+    assert "note1.md" in node_ids or "Attention Mechanism" in node_ids
+
+
+def test_dashboard_api_flashcards_and_approval(test_vault: Path):
+    """Test GET /api/flashcards and POST /api/flashcards/{id}/approve."""
+    internal_dir = test_vault / ".pkb"
+    internal_dir.mkdir(parents=True, exist_ok=True)
+    staging_file = internal_dir / "staged_flashcards.json"
+
+    staged_cards = [
+        {
+            "id": "card-test-1",
+            "front": "What does softmax attention compute?",
+            "back": "Alignment weights over key vectors.",
+            "card_type": "recognition",
+            "source_note": "note1.md",
+            "status": "pending_review",
+            "created_at": 1700000000.0,
+        },
+        {
+            "id": "card-test-2",
+            "front": "What limits chunk processing?",
+            "back": "Working memory bottleneck.",
+            "card_type": "concept",
+            "source_note": "note2.md",
+            "status": "pending_review",
+            "created_at": 1700000001.0,
+        },
+    ]
+    staging_file.write_text(json.dumps(staged_cards), encoding="utf-8")
+
+    app = create_dashboard_app(vault_path=test_vault)
+    client = TestClient(app)
+
+    # 1. Fetch flashcards
+    response = client.get("/api/flashcards")
+    assert response.status_code == 200
+    cards = response.json()
+    assert isinstance(cards, list)
+    assert len(cards) == 2
+    assert cards[0]["id"] == "card-test-1"
+
+    # 2. Approve card-test-1
+    res_approve = client.post("/api/flashcards/card-test-1/approve")
+    assert res_approve.status_code == 200
+    approve_data = res_approve.json()
+    assert approve_data["status"] == "approved"
+    assert approve_data["card_id"] == "card-test-1"
+
+    # Verify staging file was updated
+    updated_cards = json.loads(staging_file.read_text(encoding="utf-8"))
+    approved_card = next(c for c in updated_cards if c["id"] == "card-test-1")
+    assert approved_card["status"] == "approved"
+
+    # 3. Approve nonexistent card returns 404
+    res_404 = client.post("/api/flashcards/nonexistent-card/approve")
+    assert res_404.status_code == 404
+
+
+def test_dashboard_index_html_view(test_vault: Path):
+    """Test GET / returns lightweight single-page HTML UI."""
+    app = create_dashboard_app(vault_path=test_vault)
+    client = TestClient(app)
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers.get("content-type", "")
+    html = response.text
+    assert "PKB" in html or "Personal Knowledge Base" in html
+    assert "graph" in html.lower()
+    assert "flashcard" in html.lower()
