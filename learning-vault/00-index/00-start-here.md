@@ -1,0 +1,72 @@
+---
+title: Start Here - Master Vault Map & Onboarding Guide
+domain: general
+tags:
+  - index
+  - guide
+  - onboarding
+  - meta
+aliases:
+  - Start Here
+  - Master Map
+---
+
+# Master Vault Map & Onboarding Guide
+
+Welcome to your **AI-Native Personal Knowledge Base (PKB)**. This vault is engineered to facilitate deep conceptual understanding, long-term retention, and multi-domain transfer across computer science, philosophy/psychology, and language acquisition.
+
+---
+
+## 1. Vault Architecture Overview
+
+Your knowledge base is organized into five functional tiers following cognitive and pedagogical constraints:
+
+- `00-index/`: System catalogs, cross-domain maps, and append-only audit logs.
+- `10-raw-sources/`: Immutable reference material (papers, book excerpts, articles, lecture notes, and media in `assets/`).
+- `20-scratchpad-pretests/`: Fast unassisted hypotheses, contrasting-case pretests, and exploratory drafts.
+- `30-permanent-zettelkasten/`: **Human-authored atomic permanent notes**. The core cognitive asset of the vault.
+  - `[[31-programming-ai]]`: Knowledge-level invariants and symbol-level execution traces.
+  - `[[32-psychology-philosophy]]`: Computer-Aided Argument Maps (CAAM) with claims, co-premises, and rebuttals.
+  - `[[33-languages]]`: High-frequency grammar hubs, collocation networks, and calibrated $i+1$ journals.
+- `40-syntheses-and-reviews/`: AI-generated vault linting reports, analogy audits, and staged flashcards awaiting review.
+
+---
+
+## 2. Core Pedagogical Rules for Learners & Agents
+
+1. **The Inverted LLM Wiki Rule**: An AI assistant is never permitted to write notes for you in `30-permanent-zettelkasten/`. You must formulate notes in your own words to achieve durable learning.
+2. **Phase 1 Pretesting First**: When learning something new, always attempt a contrasting-case pretest in `20-scratchpad-pretests/` before reading explanations or solutions.
+3. **Wharton Progressive Hinting**: If you get stuck, request hints progressively (Level 1 Invariant $\to$ Level 2 Strategy $\to$ Level 3 Error Diagnostic) rather than asking for direct answers.
+4. **Pedagogical Contracts**: Review `[[AGENTS]]` and `[[CLAUDE]]` for the complete rules governing AI interactions.
+
+---
+
+## 3. Active Learning Domains
+
+### 3.1 [[31-programming-ai]]
+- **Focus**: Distributed systems, machine learning architectures, algorithm design, systems programming.
+- **Contract**: Formulate **Knowledge-Level Invariants** ("Why is this safe/correct?") paired with **Symbol-Level Execution Traces** ("How does system state change step-by-step?").
+
+### 3.2 [[32-psychology-philosophy]]
+- **Focus**: Epistemology, cognitive science, decision theory, moral philosophy, rational debate.
+- **Contract**: Follow the **CAAM Golden Rule**: Every contention supported by a reason must supply at least two explicit co-premises. Audit and eliminate enthymemes (hidden assumptions).
+
+### 3.3 [[33-languages]]
+- **Focus**: Language acquisition and fluency.
+- **Contract**: Balance Paul Nation's Four Strands (meaning-focused input, meaning-focused output, language-focused learning, fluency development). Consume 95%–98% comprehensible input ($i+1$) and produce pushed output (Swain).
+
+---
+
+## 4. Quick-Start Workflows
+
+1. **Starting a New Concept**:
+   - Ask your agent to run the `contrasting-cases` skill on the topic.
+   - Commit your hypothesis to `20-scratchpad-pretests/`.
+   - Discuss with the agent to bridge to existing notes via the `bridge-concept` skill.
+2. **Drafting a Permanent Note**:
+   - Create a new markdown file in `30-permanent-zettelkasten/<domain>/`.
+   - Add YAML frontmatter with `title`, `domain`, `tags`, and `aliases`.
+   - Write your atomic note and link related concepts with `[[wikilinks]]`.
+3. **Auditing & Flashcards**:
+   - Run `pkb_lint_vault` to find orphans and broken links.
+   - Run `pkb_stage_flashcards` to draft review cards into `40-syntheses-and-reviews/`.
