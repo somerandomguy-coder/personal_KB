@@ -294,10 +294,13 @@ def create_pkb_mcp_server(
                     except ValueError:
                         rel = f
 
-                    if rel.lower() == target_lower or rel.lower() == f"{target_lower}.md":
-                        note_path = p
-                        break
-                    if p.stem.lower() == target_lower:
+                    if (
+                        rel.lower() == target_lower
+                        or rel.lower() == f"{target_lower}.md"
+                        or p.name.lower() == target_lower
+                        or p.stem.lower() == target_lower
+                        or p.stem.lower() == target_lower.removesuffix(".md")
+                    ):
                         note_path = p
                         break
 
@@ -450,9 +453,24 @@ def create_pkb_mcp_server(
                         rel = p.relative_to(vault_dir).as_posix()
                     except ValueError:
                         rel = f
-                    if rel.lower() == target_lower or p.stem.lower() == target_lower:
+                    if (
+                        rel.lower() == target_lower
+                        or rel.lower() == f"{target_lower}.md"
+                        or p.name.lower() == target_lower
+                        or p.stem.lower() == target_lower
+                        or p.stem.lower() == target_lower.removesuffix(".md")
+                    ):
                         target_path = p
                         break
+                    try:
+                        parsed = VaultParser.parse_file(p, vault_root=vault_dir)
+                        if parsed.title.lower() == target_lower or any(
+                            a.lower() == target_lower for a in parsed.frontmatter.aliases
+                        ):
+                            target_path = p
+                            break
+                    except Exception:
+                        pass
                 if target_path:
                     break
 
