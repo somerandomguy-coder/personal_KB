@@ -38,6 +38,14 @@ What the vault provides:
 | `.claude/settings.json` | Enforces the access policy: no edits to `10-raw-sources/`; edits to your notes and pretests ask first; read-only `pkb` tools run without prompts |
 | `.gitignore` | Keeps `.pkb/` (the rebuildable index) out of git |
 
+## The concept map
+
+Each concept is one note in `30-concepts/`. The frontmatter is the map: `domain`, `area` (the bigger picture it belongs to), `requires` (prerequisites), `related`, `contrasts`, your `level` from 0 (unknown) to 5 (deep), how that level was established (`claimed`, `inferred` or `verified`), and `status` (`active` or `parked`). The body (`In my words`, `Mechanism`, `Where I've used it`, `Open questions`) is yours: agents never write it.
+
+Agents change the map only through the concept tools (`pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level`). Every change needs a reason and is logged in `00-index/log.md`. Before teaching, an agent calls `pkb_get_concept` to see which prerequisites you don't know yet. See section 4 of [AGENTS.md](src/pkb/vault_template/AGENTS.md).
+
+The vault is still plain Markdown, so Obsidian's graph view shows the same links.
+
 ## Commands
 
 Run inside a vault, or pass `--vault <path>`:
@@ -45,9 +53,10 @@ Run inside a vault, or pass `--vault <path>`:
 | Command | Does |
 |---|---|
 | `pkb init <path>` | Create a new vault repository |
+| `pkb upgrade [--commit]` | Refresh a vault's agent files (AGENTS.md, skills, settings) from the current template and move notes from old layouts. Your notes' text and log are not changed |
 | `pkb status` | Show indexed notes and projections |
 | `pkb index` | Index new and changed notes |
-| `pkb lint` | Check frontmatter and broken `[[wikilinks]]` |
+| `pkb lint` | Check frontmatter, broken `[[wikilinks]]` and the concept map (levels, missing concepts, prerequisite cycles) |
 | `pkb rebuild-projection <name\|all>` | Rebuild a search index from the notes |
 | `pkb serve` | MCP server over stdio (what `.mcp.json` runs) |
 | `pkb serve --transport sse` | Local dashboard at http://127.0.0.1:8787 |
