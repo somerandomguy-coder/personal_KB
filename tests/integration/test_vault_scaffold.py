@@ -16,10 +16,7 @@ def test_vault_structure_exists():
         vault / "10-raw-sources",
         vault / "10-raw-sources" / "assets",
         vault / "20-scratchpad-pretests",
-        vault / "30-permanent-zettelkasten",
-        vault / "30-permanent-zettelkasten" / "31-programming-ai",
-        vault / "30-permanent-zettelkasten" / "32-psychology-philosophy",
-        vault / "30-permanent-zettelkasten" / "33-languages",
+        vault / "30-concepts",
         vault / "40-syntheses-and-reviews",
     ]
     for d in required_dirs:
@@ -28,9 +25,7 @@ def test_vault_structure_exists():
     required_gitkeeps = [
         vault / "10-raw-sources" / "assets" / ".gitkeep",
         vault / "20-scratchpad-pretests" / ".gitkeep",
-        vault / "30-permanent-zettelkasten" / "31-programming-ai" / ".gitkeep",
-        vault / "30-permanent-zettelkasten" / "32-psychology-philosophy" / ".gitkeep",
-        vault / "30-permanent-zettelkasten" / "33-languages" / ".gitkeep",
+        vault / "30-concepts" / ".gitkeep",
         vault / "40-syntheses-and-reviews" / ".gitkeep",
     ]
     for gk in required_gitkeeps:
@@ -56,7 +51,8 @@ def test_root_pedagogical_contracts():
     for name, content in [("AGENTS.md", agents_content)]:
         # Socratic tutoring & Inverted LLM Wiki Rule
         assert "Inverted LLM Wiki Rule" in content, f"{name} must state Inverted LLM Wiki Rule"
-        assert "30-permanent-zettelkasten" in content, f"{name} must reference 30-permanent-zettelkasten"
+        assert "30-concepts" in content, f"{name} must reference 30-concepts"
+        assert "pkb_set_level" in content and "requires" in content, f"{name} must describe the concept map"
         assert "Socratic" in content, f"{name} must enforce Socratic tutoring"
 
         # Phase 1 & 2 scaffolding
@@ -89,14 +85,13 @@ def test_starter_index_files():
 
     start_text = start_here.read_text(encoding="utf-8")
     assert "start-here" in start_text.lower() or "welcome" in start_text.lower() or "master" in start_text.lower()
-    assert "31-programming-ai" in start_text
-    assert "32-psychology-philosophy" in start_text
-    assert "33-languages" in start_text
+    assert "30-concepts" in start_text
+    assert "programming-ai" in start_text
+    assert "psychology-philosophy" in start_text
+    assert "domain: languages" in start_text
 
     index_text = index_md.read_text(encoding="utf-8")
-    assert "programming-ai" in index_text.lower() or "programming" in index_text.lower()
-    assert "psychology" in index_text.lower() or "philosophy" in index_text.lower()
-    assert "language" in index_text.lower()
+    assert "30-concepts" in index_text and "pkb_concept_map" in index_text
 
     log_text = log_md.read_text(encoding="utf-8")
     assert "timeline" in log_text.lower() or "log" in log_text.lower() or "audit" in log_text.lower()

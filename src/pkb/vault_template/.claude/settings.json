@@ -6,12 +6,18 @@
       "mcp__pkb__pkb_get_note",
       "mcp__pkb__pkb_lint_vault",
       "mcp__pkb__pkb_get_anki_words",
-      "mcp__pkb__pkb_stage_flashcards"
+      "mcp__pkb__pkb_stage_flashcards",
+      "mcp__pkb__pkb_get_concept",
+      "mcp__pkb__pkb_concept_map",
+      "mcp__pkb__pkb_upsert_concept",
+      "mcp__pkb__pkb_link",
+      "mcp__pkb__pkb_unlink",
+      "mcp__pkb__pkb_set_level"
     ],
     "ask": [
       "mcp__pkb__pkb_create_scratchpad",
       "mcp__pkb__pkb_append_critique",
-      "Edit(/30-permanent-zettelkasten/**)",
+      "Edit(/30-concepts/**)",
       "Edit(/20-scratchpad-pretests/**)",
       "Edit(/AGENTS.md)",
       "Edit(/CLAUDE.md)"

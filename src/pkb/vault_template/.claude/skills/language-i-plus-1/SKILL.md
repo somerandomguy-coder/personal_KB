@@ -6,7 +6,7 @@ description: Generate 95%-98% comprehensible input passages calibrated to learne
 # Language-i-Plus-1 Skill: Calibrated Comprehensible Input & Pushed Output
 
 ## Overview
-This skill operationalizes language acquisition pedagogy in `30-permanent-zettelkasten/33-languages/`. 
+This skill operationalizes language acquisition pedagogy in `30-concepts/` with `domain: languages`. 
 
 It synthesizes **Paul Nation's Four Strands**, **Stephen Krashen's $i+1$ Comprehensible Input Hypothesis**, and **Merrill Swain's Pushed Output Hypothesis**. The agent generates reading and listening texts calibrated so that **95%–98% of tokens** match the learner's known lexicon (queried from Anki FSRS), embedding target grammar and vocabulary ($i+1$) in natural, inferable contexts, followed immediately by communicative production challenges.
 
@@ -77,4 +77,4 @@ Now produce your own response:
 
 ## Rules & Inverted LLM Wiki Constraint
 - Do not provide direct dictionary definitions or translations before the learner attempts comprehension and output.
-- Never write the learner's journal entries in `30-permanent-zettelkasten/33-languages/`; only provide critique and feedback.
+- Never write the learner's journal entries in `30-concepts/`; only provide critique and feedback.

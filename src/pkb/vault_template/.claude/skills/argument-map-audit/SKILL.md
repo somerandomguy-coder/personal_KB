@@ -6,7 +6,7 @@ description: Audit philosophical and psychological argument maps for unstated co
 # Argument-Map-Audit Skill: Computer-Aided Argument Mapping (CAAM) Verification
 
 ## Overview
-This skill guides an AI agent to audit and strengthen notes in `30-permanent-zettelkasten/32-psychology-philosophy/`. 
+This skill guides an AI agent to audit and strengthen notes in `30-concepts/` with `domain: psychology-philosophy`. 
 
 Philosophical and psychological arguments often suffer from the **"Prose Illusion"**: eloquent writing masks missing logical links, suppressed premises (enthymemes), and unaddressed objections. Using **Computer-Aided Argument Mapping (CAAM)**, the agent breaks arguments into explicit visual/logical trees of Claims, Co-Premises, and Rebuttals.
 
@@ -30,7 +30,7 @@ Philosophical and psychological arguments often suffer from the **"Prose Illusio
 ## Tool Execution Flow
 
 1. **Retrieve the Argument**:
-   Call `pkb_get_note(path_or_title="...")` to examine the target note in `30-permanent-zettelkasten/32-psychology-philosophy/`.
+   Call `pkb_get_note(path_or_title="...")` to examine the target concept note in `30-concepts/`.
 2. **Audit Vault Health**:
    Read the argument notes with `pkb_get_note()` and audit them yourself for unstated co-premises and floating claims. `pkb_lint_vault()` only checks frontmatter and broken links.
 3. **Deconstruct into CAAM Tree**:

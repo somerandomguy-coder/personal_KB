@@ -23,12 +23,10 @@ An append-only timeline tracking major vault events, pretests, ingestions, schem
     - `00-index/`
     - `10-raw-sources/assets/`
     - `20-scratchpad-pretests/`
-    - `30-permanent-zettelkasten/31-programming-ai/`
-    - `30-permanent-zettelkasten/32-psychology-philosophy/`
-    - `30-permanent-zettelkasten/33-languages/`
+    - `30-concepts/`
     - `40-syntheses-and-reviews/`
   - Created root pedagogical contracts: `AGENTS.md` and `CLAUDE.md`.
-  - Installed agent skills in `.agents/skills/`:
+  - Installed agent skills in `.claude/skills/`:
     - `bridge-concept` (Gentner Structure-Mapping analogies)
     - `contrasting-cases` (Schwartz & Bransford pretest cases)
     - `argument-map-audit` (CAAM co-premise & rebuttal audit)

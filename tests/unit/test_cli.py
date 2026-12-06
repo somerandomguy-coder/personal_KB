@@ -307,7 +307,7 @@ def test_cli_init_creates_vault_repo(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
     for rel in ["AGENTS.md", "CLAUDE.md", ".mcp.json", ".gitignore",
                 ".claude/settings.json", ".claude/skills/bridge-concept/SKILL.md",
-                "00-index/00-start-here.md", "30-permanent-zettelkasten/31-programming-ai/.gitkeep"]:
+                "00-index/00-start-here.md", "30-concepts/.gitkeep"]:
         assert (target / rel).exists(), rel
     assert not (target / ".pkb").exists()
     assert ".pkb/" in (target / ".gitignore").read_text(encoding="utf-8")
@@ -331,3 +331,40 @@ def test_cli_serve_refuses_non_vault_folder(tmp_path: Path):
     assert result.exit_code != 0
     assert "not a pkb vault" in result.output
     assert not (tmp_path / ".pkb").exists()
+
+
+def test_cli_upgrade_migrates_old_layout(tmp_path: Path):
+    """upgrade refreshes agent files and flattens 30-permanent-zettelkasten/<domain>/ into 30-concepts/."""
+    vault = tmp_path / "old-vault"
+    (vault / "00-index").mkdir(parents=True)
+    (vault / "AGENTS.md").write_text("# old contract\n", encoding="utf-8")
+    (vault / "00-index" / "log.md").write_text("# my log\n- my entry\n", encoding="utf-8")
+    old = vault / "30-permanent-zettelkasten"
+    (old / "31-programming-ai").mkdir(parents=True)
+    (old / "32-psychology-philosophy").mkdir()
+    (old / "33-languages").mkdir()
+    (old / "33-languages" / ".gitkeep").write_text("", encoding="utf-8")
+    (old / "31-programming-ai" / "docker.md").write_text(
+        "---\ntitle: Docker\n---\n# Docker\nMy own words.\n", encoding="utf-8"
+    )
+    (old / "32-psychology-philosophy" / "docker.md").write_text(
+        "---\ntitle: Docker (metaphor)\ndomain: general\n---\nMine too.\n", encoding="utf-8"
+    )
+
+    result = CliRunner().invoke(cli, ["--vault", str(vault), "upgrade"])
+    assert result.exit_code == 0, result.output
+
+    assert not old.exists()
+    moved = vault / "30-concepts" / "docker.md"
+    moved2 = vault / "30-concepts" / "docker-2.md"
+    assert moved.exists() and moved2.exists()
+    text = moved.read_text(encoding="utf-8")
+    assert "domain: programming-ai" in text and text.endswith("# Docker\nMy own words.\n")
+    assert "domain: general" in moved2.read_text(encoding="utf-8")
+
+    assert "30-concepts" in (vault / "AGENTS.md").read_text(encoding="utf-8")
+    assert (vault / ".claude" / "skills" / "bridge-concept" / "SKILL.md").exists()
+    assert (vault / "00-index" / "log.md").read_text(encoding="utf-8") == "# my log\n- my entry\n"
+
+    again = CliRunner().invoke(cli, ["--vault", str(vault), "upgrade"])
+    assert "already up to date" in again.output

@@ -1,0 +1,107 @@
+"""Bring an existing vault up to date with the packaged template."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+
+from pkb.concepts import CONCEPTS_DIR, split_frontmatter, update_frontmatter
+from pkb.parser import VaultParser
+
+# Files the template owns: refreshed on upgrade. The learner's notes, pretests,
+# sources and 00-index/log.md are never overwritten.
+TEMPLATE_OWNED: tuple[str, ...] = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".mcp.json",
+    ".claude/",
+    "00-index/00-start-here.md",
+    "00-index/index.md",
+)
+
+# Before December 2026, notes lived in domain subfolders here.
+LEGACY_NOTES_DIR = "30-permanent-zettelkasten"
+
+
+@dataclass
+class UpgradeReport:
+    updated: list[str] = field(default_factory=list)
+    created_dirs: list[str] = field(default_factory=list)
+    moved: list[tuple[str, str]] = field(default_factory=list)
+    left_behind: list[str] = field(default_factory=list)
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.updated or self.created_dirs or self.moved)
+
+
+def _is_template_owned(rel: str) -> bool:
+    return any(rel == owned or (owned.endswith("/") and rel.startswith(owned)) for owned in TEMPLATE_OWNED)
+
+
+def upgrade_vault(vault: Path) -> UpgradeReport:
+    vault = vault.resolve()
+    report = UpgradeReport()
+    template = resources.files("pkb") / "vault_template"
+
+    with resources.as_file(template) as template_dir:
+        for src in sorted(p for p in template_dir.rglob("*") if p.is_file()):
+            rel = src.relative_to(template_dir).as_posix()
+            if "__pycache__" in rel or rel.startswith(".pkb/"):
+                continue
+            dest = vault / rel
+            if src.name == ".gitkeep":
+                if not dest.parent.exists():
+                    dest.parent.mkdir(parents=True)
+                    dest.write_bytes(b"")
+                    report.created_dirs.append(dest.parent.relative_to(vault).as_posix())
+                continue
+            if not _is_template_owned(rel):
+                continue
+            new = src.read_bytes()
+            if not dest.exists() or dest.read_bytes() != new:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(new)
+                report.updated.append(rel)
+
+    _migrate_legacy_notes(vault, report)
+    return report
+
+
+def _migrate_legacy_notes(vault: Path, report: UpgradeReport) -> None:
+    """Move notes from 30-permanent-zettelkasten/<domain>/ into the flat 30-concepts/."""
+    legacy = vault / LEGACY_NOTES_DIR
+    if not legacy.is_dir():
+        return
+    target_dir = vault / CONCEPTS_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    for note in sorted(legacy.rglob("*.md")):
+        old_rel = note.relative_to(vault).as_posix()
+        dest = target_dir / note.name
+        n = 2
+        while dest.exists():
+            dest = target_dir / f"{note.stem}-{n}{note.suffix}"
+            n += 1
+        # The domain used to be inferred from the subfolder: write it down first.
+        try:
+            frontmatter, _ = split_frontmatter(note.read_text(encoding="utf-8"))
+        except ValueError:
+            frontmatter = {"domain": "invalid"}  # malformed YAML: leave the file as is
+        if not frontmatter.get("domain"):
+            inferred = VaultParser._infer_domain(old_rel)
+            if inferred != "general":
+                update_frontmatter(note, {"domain": inferred})
+        note.rename(dest)
+        report.moved.append((old_rel, dest.relative_to(vault).as_posix()))
+
+    for keep in legacy.rglob(".gitkeep"):
+        keep.unlink()
+    for folder in sorted((p for p in legacy.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    if not any(legacy.iterdir()):
+        legacy.rmdir()
+    else:
+        report.left_behind = sorted(p.relative_to(vault).as_posix() for p in legacy.rglob("*") if p.is_file())

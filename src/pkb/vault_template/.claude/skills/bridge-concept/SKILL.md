@@ -18,7 +18,7 @@ The methodology is rooted in **Dedre Gentner's Structure-Mapping Theory (1983)**
    - A poor analogy matches surface attributes (e.g. "both are small and blue").
    - A structural analogy maps systems of interconnected relations (e.g. "in both systems, central authority is replaced with quorum consensus to guarantee liveness under bounded network delay").
 2. **Base Domain $\to$ Target Domain Alignment**:
-   - **Base Domain**: A known concept thoroughly documented in the learner's permanent notes (`30-permanent-zettelkasten/`).
+   - **Base Domain**: A known concept thoroughly documented in the learner's concept notes (`30-concepts/`), ideally at level 3 or higher (check with `pkb_get_concept`).
    - **Target Domain**: The new concept the learner is attempting to master.
 3. **Explicit Boundary Identification (Analogy Breakdown)**:
    - Every analogy breaks down. Failing to warn the learner about the limits of an analogy causes subtle overgeneralization and conceptual debt. The agent must always state where the mapping ceases to hold.
@@ -68,5 +68,5 @@ When presenting the analogy to the learner, format the response as follows:
 ---
 
 ## Inverted LLM Wiki Constraint
-- Do not write the analogy directly into `30-permanent-zettelkasten/`.
+- Do not write the analogy into a concept note in `30-concepts/`. If the learner adopts the bridge, record it with `pkb_link(source, "related", target, reason)`.
 - Present it in the conversation or append it as a critique/suggestion block using `pkb_append_critique` if the learner has already drafted an initial note.

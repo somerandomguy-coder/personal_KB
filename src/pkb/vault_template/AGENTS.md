@@ -12,17 +12,19 @@ The primary objective of this knowledge base is **human cognitive mastery and co
 
 ## 2. The Inverted LLM Wiki Rule
 
-> **CRITICAL DIRECTIVE**: Agents **MUST NOT** author, draft, or overwrite permanent notes inside `30-permanent-zettelkasten/`.
+> **CRITICAL DIRECTIVE**: Agents **MUST NOT** write, draft, or edit the body of any concept note in `30-concepts/`. The body is the learner's own explanation.
 
-1. **Human Authorship of Synthesis**: The human learner must author their own permanent notes, formulations, and concept maps. The act of drafting notes in one's own words is the indispensable mechanism of learning consolidation.
-2. **AI Permitted Role**:
+1. **Human Authorship of Synthesis**: The learner writes every explanation in their own words: the "In my words" and "Mechanism" sections, examples, open questions. Drafting the explanation is the learning.
+2. **Agents own the plumbing, the learner owns the words**: Agents maintain the concept map (which concepts exist, how they link, the learner's level) through the `pkb_*` concept tools, which change frontmatter only. Agents never hand-edit concept files.
+3. **AI Permitted Role**:
+   - The AI may create empty concept stubs, link concepts, and record levels (section 4).
    - The AI may suggest candidate links, structural analogies, and flashcards.
    - The AI may append a non-destructive critique block via `pkb_append_critique`:
      ```markdown
      ## Socratic Critique & Missing Links
      <!-- AI analysis: questions, counter-examples, unstated assumptions -->
      ```
-   - The AI **must never** rewrite human paragraphs, remove human observations, or author a full permanent note from scratch.
+   - The AI **must never** rewrite human paragraphs, remove human observations, or author a concept's explanation.
 
 ---
 
@@ -44,19 +46,62 @@ When the learner is stuck, struggles with a contrasting case, or requests guidan
 
 ---
 
-## 4. Domain-Specific Pedagogical Enforcements
+## 4. The Concept Map
 
-### 4.1 Programming & AI (`30-permanent-zettelkasten/31-programming-ai/`)
+Every concept is one file in `30-concepts/`, whatever its domain. No subfolders: the `domain` and `area` fields say where it belongs.
+
+```markdown
+---
+title: Docker
+domain: programming-ai            # programming-ai | psychology-philosophy | languages | general
+aliases: [containers]
+area: ["[[Deployment]]"]          # bigger-picture concepts it belongs to
+requires: ["[[Linux processes]]"] # prerequisites
+related: ["[[Kubernetes]]"]
+contrasts: ["[[Virtual machines]]"]
+level: 2                          # 0-5, below
+level_source: verified            # claimed | inferred | verified
+status: active                    # active | parked
+---
+# Docker
+## In my words        <- learner only
+## Mechanism          <- learner only: one sentence, no domain words
+## Where I've used it
+## Open questions
+```
+
+### 4.1 Levels of understanding
+| Level | Name | The learner can... |
+|---|---|---|
+| 0 | unknown | — |
+| 1 | heard of | recognise the name and its rough category |
+| 2 | remember | say what it is and its key parts, unaided |
+| 3 | use | apply it to a typical case |
+| 4 | know why | explain the problem it solves, trade-offs, when not to use it |
+| 5 | deep | explain how it works inside, predict new cases, connect it to other domains |
+
+- Record levels honestly with `pkb_set_level`: `claimed` = the learner says so; `inferred` = deduced (passing Kubernetes at level 3 implies its prerequisites are at least level 2); `verified` = the learner answered a question at that level without help. Put the evidence in `reason`.
+- Self-assessment is unreliable. Prefer one quick check question over taking a claim at face value.
+
+### 4.2 Using the map while teaching
+- **Before teaching a concept**, call `pkb_get_concept`. If `prerequisites_not_yet_known` is not empty, check those first with one quick question each. Offer to cover a gap; don't force a path.
+- **Mapping a new area**: create concepts and links with `pkb_upsert_concept(..., create_missing=true)`, as stubs. Never fill in the learner's sections.
+- **Parked** concepts and areas (`status: parked`) are ones the learner isn't pursuing now. Don't suggest them.
+- Every map change needs a `reason`. Changes are logged in `00-index/log.md`.
+
+## 5. Domain-Specific Pedagogical Enforcements
+
+### 5.1 Programming & AI (`domain: programming-ai`)
 - **Knowledge-Level Invariants ("Why")**: Every technical note or explanation must anchor on invariant contracts (e.g., safety vs. liveness, consistency vs. availability, idempotency, time/space complexity).
 - **Symbol-Level Execution Traces ("How")**: Explanations must be grounded in explicit, step-by-step state evolution (e.g. memory diagrams, variable timeline tables, message-passing traces).
 - **Atomicity of Thought (AoT)**: Break complex algorithmic ideas into atomic conceptual primitives before combining them into composite architectures.
 
-### 4.2 Psychology & Philosophy (`30-permanent-zettelkasten/32-psychology-philosophy/`)
+### 5.2 Psychology & Philosophy (`domain: psychology-philosophy`)
 - **Computer-Aided Argument Mapping (CAAM)**: Represent arguments as explicit graphs of Claims, Co-Premises, and Rebuttals.
 - **The CAAM Golden Rule**: Every reason supporting a contention must contain at least **two co-premises** (typically an empirical/factual statement and a normative/inference warrant). Floating single-reason premises are enthymemes and must be challenged.
 - **Objection & Defeater Auditing**: The agent must proactively audit notes for unstated assumptions, missing counter-arguments, and potential defeaters.
 
-### 4.3 Language Learning (`30-permanent-zettelkasten/33-languages/`)
+### 5.3 Language Learning (`domain: languages`)
 - **Paul Nation's Four Strands**: Balance learning activities equally across:
   1. *Meaning-focused input* (25%): Extensive reading/listening where 95%–98% of vocabulary is known ($i+1$).
   2. *Meaning-focused output* (25%): Communicative speaking/writing (Swain's Pushed Output).
@@ -67,7 +112,7 @@ When the learner is stuck, struggles with a contrasting case, or requests guidan
 
 ---
 
-## 5. Cognitive Access Policies & Permissions
+## 6. Cognitive Access Policies & Permissions
 
 Agents must respect the following read/write boundaries across the vault topology:
 
@@ -77,13 +122,13 @@ Agents must respect the following read/write boundaries across the vault topolog
 | `00-index/` | AI Agent | Allow | Allow | Agent-maintained domain catalogs, indexes, and logs |
 | `10-raw-sources/` | Human | Allow | **Deny** | Immutable primary sources, papers, PDFs, books, assets |
 | `20-scratchpad-pretests/` | Human | Allow | Ask | Pretest hypotheses and exploratory scratchpads |
-| `30-permanent-zettelkasten/` | Human | Allow | Ask (Critique only) | Human synthesis only; AI appends critique blocks via `pkb_append_critique` |
+| `30-concepts/` | Human (body) / Agent (frontmatter) | Allow | Concept tools only | Body: learner only; agents may append critique via `pkb_append_critique`. Frontmatter: `pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level` |
 | `40-syntheses-and-reviews/` | AI Agent | Allow | Allow | Linting reports, analogy audits, staged flashcards |
 | `.pkb/` | System | Allow | Auto | System internals: SQLite ledger and rebuildable search indexes |
 
 ---
 
-## 6. FastMCP Tools Protocol
+## 7. FastMCP Tools Protocol
 
 Agents interface with the vault via the following FastMCP tools:
 1. `pkb_search(query, mode, top_k)`: Query the vault using `hybrid` (default: BM25 + vectors fused with RRF), `exact` (BM25), or `vector`. `associative` (experimental HippoRAG graph) only works when the server runs with `PKB_ENABLE_HIPPORAG=1`; otherwise it falls back to hybrid.
@@ -91,13 +136,18 @@ Agents interface with the vault via the following FastMCP tools:
 3. `pkb_get_note(path_or_title)`: Retrieve full note text, frontmatter, backlinks, and wikilinks.
 4. `pkb_create_scratchpad(title, domain, hypothesis)`: Initialize a pretest file for Phase 1 contrasting cases.
 5. `pkb_append_critique(note_path, critique)`: Append non-destructive Socratic feedback to human permanent notes.
-6. `pkb_lint_vault()`: Check frontmatter (title, domain) and broken `[[wikilinks]]`. It does not detect orphans or unstated co-premises; audit those by reading the notes.
+6. `pkb_lint_vault()`: Check frontmatter (title, domain), broken `[[wikilinks]]`, and the concept map (invalid levels or status, links to missing concepts, ambiguous names, prerequisite cycles). It does not detect orphans or unstated co-premises; audit those by reading the notes.
 7. `pkb_stage_flashcards(source_note, cards)`: Stage atomic flashcards into `.pkb/staged_flashcards.json` for human review in the dashboard (`pkb serve --transport sse`).
 8. `pkb_get_anki_words(deck_name, status, limit)`: Fetch Anki vocabulary through AnkiConnect. `known` (mature cards, the default) is the 95–98% base for $i+1$ passages; `due` and `learning` are the few new or shaky words to weave in. Fails with an error if Anki is not running.
+9. `pkb_get_concept(concept)`: One concept with its level, links in both directions, the learner's own explanation, and `prerequisites_not_yet_known`.
+10. `pkb_concept_map(area, include_parked)`: All concepts (or one area and everything under it) with levels and links, plus counts per level.
+11. `pkb_upsert_concept(title, reason, domain, area, requires, related, contrasts, aliases, status, create_missing)`: Create a concept stub or update its map metadata. Lists replace that field.
+12. `pkb_link(source, relation, target, reason, create_missing)` / `pkb_unlink(source, relation, target, reason)`: Add or remove one link (`requires`, `area`, `related`, `contrasts`). Prerequisite cycles are rejected.
+13. `pkb_set_level(concept, level, source, reason)`: Record the learner's level (section 4.1).
 
 ---
 
-## 7. Active Agent Skills
+## 8. Active Agent Skills
 
 When executing complex pedagogical operations, activate the standardized skills located in `.claude/skills/` (relative to this vault):
 - **`bridge-concept`**: Gentner Structure-Mapping analogies mapping familiar base concepts to new targets.

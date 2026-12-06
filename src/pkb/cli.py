@@ -235,26 +235,83 @@ def init(path: Path, no_git: bool) -> None:
             click.echo("git not found: skipped creating the repository.", err=True)
         else:
             subprocess.run([git, "init", "-q"], cwd=target, check=True)
-            subprocess.run([git, "add", "-A"], cwd=target, check=True)
-            commit = subprocess.run(
-                [git, "commit", "-q", "-m", "Initialize learning vault from pkb template"],
-                cwd=target,
-                capture_output=True,
-                text=True,
-            )
-            if commit.returncode == 0:
+            if _git_commit_all(target, "Initialize learning vault from pkb template"):
                 click.echo("Initialized git repository with the first commit.")
-            else:
-                click.echo(
-                    "Initialized git repository, but the first commit failed "
-                    f"(is git user.name/user.email set?): {commit.stderr.strip()}",
-                    err=True,
-                )
 
     click.echo("\nNext steps:")
     click.echo("  1. Make sure `pkb` is on your PATH, e.g. `uv tool install --editable <pkb repo>`")
     click.echo(f"  2. cd {target}")
     click.echo("  3. claude   (approve the 'pkb' MCP server when asked)")
+
+
+def _git_commit_all(repo: Path, message: str) -> bool:
+    """Stage everything in repo and commit. Returns True on success."""
+    git = shutil.which("git")
+    if git is None:
+        click.echo("git not found: changes were not committed.", err=True)
+        return False
+    subprocess.run([git, "add", "-A"], cwd=repo, check=True)
+    commit = subprocess.run(
+        [git, "commit", "-q", "-m", message], cwd=repo, capture_output=True, text=True
+    )
+    if commit.returncode != 0:
+        click.echo(
+            "git commit failed (is git user.name/user.email set?): "
+            f"{(commit.stderr or commit.stdout).strip()}",
+            err=True,
+        )
+        return False
+    return True
+
+
+def _require_vault(vault_path: Path) -> None:
+    """Refuse folders that are not vaults, so a wrong path never gets indexed or rewritten."""
+    if not any((vault_path / marker).exists() for marker in ("AGENTS.md", ".pkb")):
+        raise click.ClickException(
+            f"{vault_path} is not a pkb vault (no AGENTS.md or .pkb/). "
+            "Create one with `pkb init <path>` or pass --vault."
+        )
+
+
+# ==============================================================================
+# Command: pkb upgrade
+# ==============================================================================
+
+@cli.command("upgrade")
+@click.option("--commit", "do_commit", is_flag=True, default=False,
+              help="Commit the result in the vault's git repository.")
+@click.pass_context
+def upgrade(ctx: click.Context, do_commit: bool) -> None:
+    """Update a vault's agent files from the current template and migrate old layouts.
+
+    Refreshes AGENTS.md, CLAUDE.md, .mcp.json, .claude/ and the 00-index guides.
+    Moves notes from the old 30-permanent-zettelkasten/<domain>/ folders into the
+    flat 30-concepts/ folder (writing the domain into frontmatter first). Your
+    notes' text, pretests, sources and 00-index/log.md are not modified.
+    """
+    from pkb.upgrade import upgrade_vault
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    report = upgrade_vault(vault_path)
+
+    if not report.changed:
+        click.echo("Vault is already up to date.")
+        return
+    for rel in report.updated:
+        click.echo(f"updated  {rel}")
+    for rel in report.created_dirs:
+        click.echo(f"created  {rel}/")
+    for old, new in report.moved:
+        click.echo(f"moved    {old} -> {new}")
+    for rel in report.left_behind:
+        click.echo(f"left     {rel} (not a note; move it yourself)", err=True)
+
+    if do_commit:
+        if _git_commit_all(vault_path, "Upgrade vault to the current pkb template"):
+            click.echo("Committed.")
+    else:
+        click.echo("Review with `git diff`, then commit.")
 
 
 # ==============================================================================
@@ -311,11 +368,7 @@ def serve(ctx: click.Context, transport: str, port: int) -> None:
 
     # Resolving to the wrong folder (e.g. a home directory) would index every
     # Markdown file under it, so only serve folders that are recognisably vaults.
-    if not any((vault_path / marker).exists() for marker in ("AGENTS.md", ".pkb")):
-        raise click.ClickException(
-            f"{vault_path} is not a pkb vault (no AGENTS.md or .pkb/). "
-            "Create one with `pkb init <path>` or pass --vault."
-        )
+    _require_vault(vault_path)
 
     if transport.lower() == "stdio":
         from pkb.mcp_server import create_pkb_mcp_server
