@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pkb": {
+      "command": "pkb",
+      "args": ["serve"]
+    }
+  }
+}

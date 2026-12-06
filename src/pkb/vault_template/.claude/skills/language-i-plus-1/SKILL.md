@@ -33,7 +33,7 @@ It synthesizes **Paul Nation's Four Strands**, **Stephen Krashen's $i+1$ Compreh
 ## Tool Execution Flow
 
 1. **Inspect Known Lexicon**:
-   Invoke `pkb_get_fsrs_due_words(deck_name="<language-deck>", limit=30)` to retrieve the learner's mature, reviewed, or due vocabulary.
+   Invoke `pkb_get_anki_words(deck_name="<language-deck>", status="known", limit=200)` for the learner's mature vocabulary (the 95%–98% base), and `status="due"` for the few target words to recycle in context.
 2. **Select Target $i+1$ Primitives**:
    Select 2–3 new vocabulary items or 1 target grammatical pattern (e.g. subjunctive clause, passive causative).
 3. **Generate Calibrated Passage**:

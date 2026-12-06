@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any, Optional
 import yaml
@@ -11,6 +10,7 @@ from pkb.models import LintIssue, ParsedDocument
 from pkb.parser import VaultParser
 from pkb.projections.base import IProjectionEngine
 from pkb.sync_ledger import SyncLedger
+from pkb.vault import iter_note_files
 
 ALLOWED_DOMAINS: set[str] = {
     "programming-ai",
@@ -19,10 +19,6 @@ ALLOWED_DOMAINS: set[str] = {
     "general",
 }
 
-SYSTEM_FILES: set[str] = {
-    "AGENTS.md",
-    "CLAUDE.md",
-}
 
 
 class MigrationEngine:
@@ -39,18 +35,10 @@ class MigrationEngine:
         self.projections = projections
 
     def _collect_vault_files(self) -> list[Path]:
-        """Scan vault_root recursively for markdown notes, ignoring hidden folders and .pkb."""
+        """List the vault's notes, excluding hidden folders and agent instruction files."""
         if not self.vault_root.exists():
             return []
-
-        files: list[Path] = []
-        for current_root, dirs, filenames in os.walk(self.vault_root):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d != ".pkb"]
-            for f in filenames:
-                if not f.startswith(".") and f.lower().endswith(".md"):
-                    files.append(Path(current_root) / f)
-        files.sort()
-        return files
+        return sorted(iter_note_files(self.vault_root))
 
     async def sync_all(self) -> dict[str, int]:
         """Perform an incremental scan-and-diff across the vault and sync all projections."""
@@ -189,10 +177,6 @@ class MigrationEngine:
 
         # Phase 2: validate frontmatter schema and wikilinks
         for file_path, doc_id, content, fm_dict in file_data:
-            if file_path.name in SYSTEM_FILES:
-                # System instructions/contracts are exempt from note frontmatter requirements
-                continue
-
             fm_match = VaultParser.FRONTMATTER_REGEX.match(content)
             if not fm_match:
                 issues.append(

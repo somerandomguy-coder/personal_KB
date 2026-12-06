@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import date
 import json
-import os
 from pathlib import Path
 import re
 import time
@@ -19,9 +18,9 @@ from pkb.migration import MigrationEngine
 from pkb.models import QueryRequest, QueryResponse
 from pkb.parser import VaultParser
 from pkb.projections.base import IProjectionEngine
-from pkb.projections.hipporag import HippoRAGProjection
-from pkb.projections.hybrid_baseline import HybridBaselineProjection
+from pkb.projections.registry import build_projections
 from pkb.sync_ledger import SyncLedger
+from pkb.vault import is_note_file, iter_note_files
 
 
 class AwaitableList(list):
@@ -78,6 +77,31 @@ class PKBFastMCP(FastMCP):
         raise KeyError(f"Tool not found: {name}")
 
 
+# Anki search syntax for each word status offered by pkb_get_anki_words
+ANKI_WORD_QUERIES: dict[str, str] = {
+    "known": "prop:ivl>=21 -is:suspended",
+    "due": "is:due -is:suspended",
+    "learning": "is:learn -is:suspended",
+}
+
+
+def _ankiconnect(url: str, action: str, params: dict[str, Any]) -> Any:
+    """Call one AnkiConnect action and return its result, raising on any failure."""
+    payload = json.dumps({"action": action, "version": 6, "params": params}).encode("utf-8")
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"AnkiConnect is not reachable at {url}. Open Anki with the AnkiConnect add-on "
+            f"installed, or set PKB_ANKICONNECT_URL. ({exc})"
+        ) from exc
+    if data.get("error"):
+        raise RuntimeError(f"AnkiConnect {action} failed: {data['error']}")
+    return data.get("result")
+
+
 def create_pkb_mcp_server(
     vault_path: Path | None = None,
     mock_projections: bool = False,
@@ -109,34 +133,10 @@ def create_pkb_mcp_server(
     ledger_path = internal_dir / "sync_ledger.db"
     ledger = SyncLedger(ledger_path)
 
-    # 2. Initialize Projections (Hybrid & HippoRAG 2 PPR)
-    hybrid_path = projections_dir / "hybrid.db"
-    hippo_path = projections_dir / "hipporag.json"
-
-    if mock_projections:
-        hybrid = HybridBaselineProjection(
-            hybrid_path,
-            use_mock_embeddings=True,
-        )
-        hippo = HippoRAGProjection(
-            hippo_path,
-            use_mock_embeddings=True,
-            use_mock_extractor=True,
-        )
-    else:
-        hybrid = HybridBaselineProjection(
-            hybrid_path,
-            embedding_model=config.embedding_model,
-        )
-        hippo = HippoRAGProjection(
-            hippo_path,
-            embedding_model=config.embedding_model,
-        )
-
-    projections: dict[str, IProjectionEngine] = {
-        "hybrid": hybrid,
-        "hipporag": hippo,
-    }
+    # 2. Initialize Projections (hybrid always; HippoRAG only when enabled)
+    projections = build_projections(config, projections_dir, mock=mock_projections)
+    hybrid = projections["hybrid"]
+    hippo = projections.get("hipporag")
 
     # 3. Initialize Migration & Rebuild Engine
     migration_engine = MigrationEngine(
@@ -153,8 +153,8 @@ def create_pkb_mcp_server(
     async def _ensure_projections_ready() -> None:
         nonlocal _initialized
         if not _initialized:
-            await hybrid.init()
-            await hippo.init()
+            for proj in projections.values():
+                await proj.init()
             _initialized = True
         await migration_engine.sync_all()
 
@@ -164,15 +164,17 @@ def create_pkb_mcp_server(
     @mcp.tool()
     async def pkb_search(
         query: str,
-        mode: str = "associative",
+        mode: str = "hybrid",
         top_k: int = 5,
         domain_filter: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Search the PKB using associative HippoRAG 2 PPR or exact/vector/hybrid retrieval.
+        """Search the PKB with hybrid (BM25 + vector), exact, vector, or associative retrieval.
 
         Args:
             query: The search query text.
-            mode: Retrieval mode: 'associative' (HippoRAG 2 PPR), 'exact' (BM25), 'vector', or 'hybrid' (RRF).
+            mode: 'hybrid' (default, BM25 + vectors fused with RRF), 'exact' (BM25), 'vector', or
+                'associative' (experimental HippoRAG graph; falls back to hybrid unless
+                PKB_ENABLE_HIPPORAG is set).
             top_k: Maximum number of matches to return.
             domain_filter: Optional domain category to filter results ('programming-ai', 'psychology-philosophy', etc.).
 
@@ -188,14 +190,20 @@ def create_pkb_mcp_server(
             domain_filter=domain_filter,
         )
 
-        if mode == "associative":
-            response: QueryResponse = await hippo.query(request)
-        elif mode in ("hybrid", "exact", "vector"):
-            response = await hybrid.query(request)
-        else:
+        note: Optional[str] = None
+        if mode in ("hybrid", "exact", "vector"):
+            response: QueryResponse = await hybrid.query(request)
+        elif mode == "associative" and hippo is not None:
             response = await hippo.query(request)
+        else:
+            note = (
+                f"Mode '{mode}' is not available (associative needs PKB_ENABLE_HIPPORAG=1); "
+                "used hybrid instead."
+            )
+            mode = "hybrid"
+            response = await hybrid.query(request.model_copy(update={"mode": "hybrid"}))
 
-        return {
+        result: dict[str, Any] = {
             "query": query,
             "mode": mode,
             "matches": [
@@ -212,6 +220,9 @@ def create_pkb_mcp_server(
             "associative_bridges": response.associative_bridges,
             "query_time_ms": response.query_time_ms,
         }
+        if note:
+            result["note"] = note
+        return result
 
     # --------------------------------------------------------------------------
     # Tool 2: pkb_bridge_concept
@@ -232,12 +243,14 @@ def create_pkb_mcp_server(
         """
         await _ensure_projections_ready()
 
-        req = QueryRequest(
-            query=target_concept,
-            mode="associative",
-            top_k=5,
-        )
-        response = await hippo.query(req)
+        if hippo is not None:
+            response = await hippo.query(
+                QueryRequest(query=target_concept, mode="associative", top_k=5)
+            )
+        else:
+            response = await hybrid.query(
+                QueryRequest(query=target_concept, mode="hybrid", top_k=5)
+            )
 
         candidates = []
         for match in response.matches:
@@ -260,6 +273,32 @@ def create_pkb_mcp_server(
             "query_time_ms": response.query_time_ms,
         }
 
+    def _resolve_note(target: str) -> Path:
+        """Find a note by relative path, file name, stem, title, or alias."""
+        clean_target = target.strip()
+        for cand in (vault_dir / clean_target, vault_dir / f"{clean_target}.md"):
+            if cand.is_file() and is_note_file(cand.name):
+                return cand
+
+        target_lower = clean_target.lower()
+        for p in iter_note_files(vault_dir):
+            rel = p.relative_to(vault_dir).as_posix().lower()
+            if (
+                rel in (target_lower, f"{target_lower}.md")
+                or p.name.lower() == target_lower
+                or p.stem.lower() == target_lower.removesuffix(".md")
+            ):
+                return p
+            try:
+                parsed = VaultParser.parse_file(p, vault_root=vault_dir)
+            except Exception:
+                continue
+            if parsed.title.lower() == target_lower or any(
+                a.lower() == target_lower for a in parsed.frontmatter.aliases
+            ):
+                return p
+        raise FileNotFoundError(f"Note '{target}' not found in vault: {vault_dir}")
+
     # --------------------------------------------------------------------------
     # Tool 3: pkb_get_note
     # --------------------------------------------------------------------------
@@ -273,49 +312,7 @@ def create_pkb_mcp_server(
         Returns:
             Dict containing note metadata, full text content, and bidirectional graph links.
         """
-        clean_target = path_or_title.strip()
-        note_path: Optional[Path] = None
-
-        cand_path = vault_dir / clean_target
-        if cand_path.is_file():
-            note_path = cand_path
-        elif (vault_dir / f"{clean_target}.md").is_file():
-            note_path = vault_dir / f"{clean_target}.md"
-        else:
-            target_lower = clean_target.lower()
-            for root, dirs, files in os.walk(vault_dir):
-                dirs[:] = [d for d in dirs if not d.startswith(".") and d != ".pkb"]
-                for f in files:
-                    if not f.endswith(".md"):
-                        continue
-                    p = Path(root) / f
-                    try:
-                        rel = p.relative_to(vault_dir).as_posix()
-                    except ValueError:
-                        rel = f
-
-                    if (
-                        rel.lower() == target_lower
-                        or rel.lower() == f"{target_lower}.md"
-                        or p.name.lower() == target_lower
-                        or p.stem.lower() == target_lower
-                        or p.stem.lower() == target_lower.removesuffix(".md")
-                    ):
-                        note_path = p
-                        break
-
-                    parsed = VaultParser.parse_file(p, vault_root=vault_dir)
-                    if parsed.title.lower() == target_lower:
-                        note_path = p
-                        break
-                    if any(a.lower() == target_lower for a in parsed.frontmatter.aliases):
-                        note_path = p
-                        break
-                if note_path:
-                    break
-
-        if note_path is None or not note_path.exists():
-            raise FileNotFoundError(f"Note '{path_or_title}' not found in vault: {vault_dir}")
+        note_path = _resolve_note(path_or_title)
 
         full_content = note_path.read_text(encoding="utf-8")
         doc = VaultParser.parse_file(note_path, vault_root=vault_dir)
@@ -333,21 +330,16 @@ def create_pkb_mcp_server(
         for a in doc.frontmatter.aliases:
             match_keys.add(a.lower())
 
-        for root, dirs, files in os.walk(vault_dir):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d != ".pkb"]
-            for f in files:
-                if not f.endswith(".md"):
-                    continue
-                other_path = Path(root) / f
-                if other_path.resolve() == note_path.resolve():
-                    continue
-                try:
-                    other_doc = VaultParser.parse_file(other_path, vault_root=vault_dir)
-                    if any(wl.lower() in match_keys for wl in other_doc.wikilinks):
-                        if other_doc.id not in incoming_backlinks:
-                            incoming_backlinks.append(other_doc.id)
-                except Exception:
-                    pass
+        for other_path in iter_note_files(vault_dir):
+            if other_path.resolve() == note_path.resolve():
+                continue
+            try:
+                other_doc = VaultParser.parse_file(other_path, vault_root=vault_dir)
+            except Exception:
+                continue
+            if any(wl.lower() in match_keys for wl in other_doc.wikilinks):
+                if other_doc.id not in incoming_backlinks:
+                    incoming_backlinks.append(other_doc.id)
 
         incoming_backlinks.sort()
 
@@ -391,8 +383,14 @@ def create_pkb_mcp_server(
         if not slug:
             slug = "scratchpad"
 
+        # A pretest is the learner's own unassisted attempt: never overwrite one.
         filename = f"{today_str}-{slug}.md"
         file_path = scratchpad_dir / filename
+        suffix = 2
+        while file_path.exists():
+            filename = f"{today_str}-{slug}-{suffix}.md"
+            file_path = scratchpad_dir / filename
+            suffix += 1
 
         content = (
             "---\n"
@@ -414,7 +412,8 @@ def create_pkb_mcp_server(
             "<!-- Record your 3-5 sentence unassisted prediction before AI explanation -->\n"
         )
 
-        file_path.write_text(content, encoding="utf-8")
+        with open(file_path, "x", encoding="utf-8") as fh:
+            fh.write(content)
         rel_path = f"20-scratchpad-pretests/{filename}"
         return rel_path
 
@@ -435,47 +434,7 @@ def create_pkb_mcp_server(
         Returns:
             Confirmation status string.
         """
-        cand = vault_dir / note_path
-        target_path: Optional[Path] = None
-        if cand.is_file():
-            target_path = cand
-        elif (vault_dir / f"{note_path}.md").is_file():
-            target_path = vault_dir / f"{note_path}.md"
-        else:
-            target_lower = note_path.lower()
-            for root, dirs, files in os.walk(vault_dir):
-                dirs[:] = [d for d in dirs if not d.startswith(".") and d != ".pkb"]
-                for f in files:
-                    if not f.endswith(".md"):
-                        continue
-                    p = Path(root) / f
-                    try:
-                        rel = p.relative_to(vault_dir).as_posix()
-                    except ValueError:
-                        rel = f
-                    if (
-                        rel.lower() == target_lower
-                        or rel.lower() == f"{target_lower}.md"
-                        or p.name.lower() == target_lower
-                        or p.stem.lower() == target_lower
-                        or p.stem.lower() == target_lower.removesuffix(".md")
-                    ):
-                        target_path = p
-                        break
-                    try:
-                        parsed = VaultParser.parse_file(p, vault_root=vault_dir)
-                        if parsed.title.lower() == target_lower or any(
-                            a.lower() == target_lower for a in parsed.frontmatter.aliases
-                        ):
-                            target_path = p
-                            break
-                    except Exception:
-                        pass
-                if target_path:
-                    break
-
-        if target_path is None or not target_path.exists():
-            raise FileNotFoundError(f"Note '{note_path}' not found in vault")
+        target_path = _resolve_note(note_path)
 
         original = target_path.read_text(encoding="utf-8")
         updated = VaultParser.append_critique(original, critique)
@@ -555,66 +514,52 @@ def create_pkb_mcp_server(
         }
 
     # --------------------------------------------------------------------------
-    # Tool 8: pkb_get_fsrs_due_words
+    # Tool 8: pkb_get_anki_words
     # --------------------------------------------------------------------------
     @mcp.tool()
-    async def pkb_get_fsrs_due_words(
+    async def pkb_get_anki_words(
         deck_name: str = "Default",
-        limit: int = 20,
+        status: str = "known",
+        limit: int = 50,
     ) -> list[str]:
-        """Query AnkiConnect for mature/due flashcard words for i+1 comprehensible input.
+        """Fetch words from the learner's Anki deck through AnkiConnect.
+
+        For i+1 comprehensible input, build passages from 'known' words (95-98% of the
+        text) and introduce only a few new or 'due' ones.
 
         Args:
             deck_name: The Anki deck name.
-            limit: Maximum number of due words to return.
+            status: 'known' (mature: interval of 21+ days), 'due' (due for review today),
+                or 'learning' (still in the learning steps).
+            limit: Maximum number of words to return.
 
         Returns:
-            List of due words/phrases, or graceful fallback notice if AnkiConnect is unavailable.
-        """
-        anki_url = "http://127.0.0.1:8765"
-        payload = {
-            "action": "findCards",
-            "version": 6,
-            "params": {"query": f'deck:"{deck_name}" is:due'},
-        }
-        try:
-            req = urllib.request.Request(
-                anki_url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(req, timeout=1.0) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                card_ids = data.get("result", [])
-                if not card_ids:
-                    return []
+            The front field of each matching card, HTML stripped.
 
-            info_payload = {
-                "action": "cardsInfo",
-                "version": 6,
-                "params": {"cards": card_ids[:limit]},
-            }
-            info_req = urllib.request.Request(
-                anki_url,
-                data=json.dumps(info_payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(info_req, timeout=1.0) as resp:
-                cards_info = json.loads(resp.read().decode("utf-8")).get("result", [])
-                words: list[str] = []
-                for card in cards_info:
-                    fields = card.get("fields", {})
-                    front = (
-                        fields.get("Front", {}).get("value")
-                        or fields.get("Text", {}).get("value")
-                        or ""
-                    )
-                    clean_word = re.sub(r"<[^>]+>", "", front).strip()
-                    if clean_word:
-                        words.append(clean_word)
-                return words
-        except Exception:
-            return [f"[AnkiConnect offline at {anki_url} - deck '{deck_name}' fallback]"]
+        Raises:
+            ValueError: unknown status.
+            RuntimeError: AnkiConnect is not reachable or returned an error.
+        """
+        if status not in ANKI_WORD_QUERIES:
+            raise ValueError(f"status must be one of {sorted(ANKI_WORD_QUERIES)}, got '{status}'")
+        anki_url = config.ankiconnect_url
+        query = f'deck:"{deck_name}" {ANKI_WORD_QUERIES[status]}'
+
+        card_ids = _ankiconnect(anki_url, "findCards", {"query": query})
+        if not card_ids:
+            return []
+        cards_info = _ankiconnect(anki_url, "cardsInfo", {"cards": card_ids[:limit]})
+
+        words: list[str] = []
+        for card in cards_info:
+            fields = card.get("fields", {})
+            if not fields:
+                continue
+            first_field = min(fields.values(), key=lambda f: f.get("order", 0))
+            word = re.sub(r"<[^>]+>", "", first_field.get("value", "")).strip()
+            if word:
+                words.append(word)
+        return words
 
     # Bind internal components and direct tool callables onto server instance
     mcp.config = config
@@ -629,7 +574,7 @@ def create_pkb_mcp_server(
     mcp.pkb_append_critique = pkb_append_critique
     mcp.pkb_lint_vault = pkb_lint_vault
     mcp.pkb_stage_flashcards = pkb_stage_flashcards
-    mcp.pkb_get_fsrs_due_words = pkb_get_fsrs_due_words
+    mcp.pkb_get_anki_words = pkb_get_anki_words
 
     mcp.tools = {
         "pkb_search": pkb_search,
@@ -639,7 +584,7 @@ def create_pkb_mcp_server(
         "pkb_append_critique": pkb_append_critique,
         "pkb_lint_vault": pkb_lint_vault,
         "pkb_stage_flashcards": pkb_stage_flashcards,
-        "pkb_get_fsrs_due_words": pkb_get_fsrs_due_words,
+        "pkb_get_anki_words": pkb_get_anki_words,
     }
 
     return mcp

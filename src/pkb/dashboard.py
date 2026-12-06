@@ -21,8 +21,6 @@ from fastapi.staticfiles import StaticFiles
 
 from pkb.config import PKBConfig
 from pkb.migration import MigrationEngine
-from pkb.projections.hipporag import HippoRAGProjection
-from pkb.projections.hybrid_baseline import HybridBaselineProjection
 from pkb.sync_ledger import SyncLedger
 
 
@@ -230,7 +228,7 @@ def create_dashboard_app(vault_path: Path | str | None = None) -> FastAPI:
 
         # Optional AnkiConnect sync attempt
         pushed_to_anki = False
-        anki_url = "http://127.0.0.1:8765"
+        anki_url = config.ankiconnect_url
         anki_payload = {
             "action": "addNote",
             "version": 6,

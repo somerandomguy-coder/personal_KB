@@ -17,6 +17,9 @@ class PKBConfig(BaseSettings):
     internal_dir: Optional[Path] = None
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     llm_provider: str = "local"
+    ankiconnect_url: str = "http://127.0.0.1:8765"
+    # Experimental HippoRAG graph projection; hybrid search is the default
+    enable_hipporag: bool = False
 
     @model_validator(mode="after")
     def _resolve_internal_dir(self) -> "PKBConfig":

@@ -212,7 +212,7 @@ The server is implemented in Python using FastMCP, supporting both `stdio` and H
 1. **Obsidian Desktop / Mobile (Primary Daily UI)**:
    - Direct interaction with the Markdown vault.
    - Interactive Graph View, Canvas argument diagrams, Dataview queries, and [[wikilink]] autocomplete.
-2. **Local PKB Web Dashboard (`http://localhost:8765`)**:
+2. **Local PKB Web Dashboard (`http://localhost:8787`)**:
    - **Associative Graph Visualizer**: Interactive Cytoscape/D3 network graph rendering multi-hop PPR pathways.
    - **Sync & Projection Control Center**: Live view of sync ledger, one-click re-index, and rebuild buttons.
    - **Flashcard Staging Preview**: Web interface to approve, edit, or reject staged Anki flashcards before syncing.

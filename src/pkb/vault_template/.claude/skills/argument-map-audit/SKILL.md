@@ -32,7 +32,7 @@ Philosophical and psychological arguments often suffer from the **"Prose Illusio
 1. **Retrieve the Argument**:
    Call `pkb_get_note(path_or_title="...")` to examine the target note in `30-permanent-zettelkasten/32-psychology-philosophy/`.
 2. **Audit Vault Health**:
-   Invoke `pkb_lint_vault()` to detect unstated co-premises and floating philosophical claims flagged across the vault.
+   Read the argument notes with `pkb_get_note()` and audit them yourself for unstated co-premises and floating claims. `pkb_lint_vault()` only checks frontmatter and broken links.
 3. **Deconstruct into CAAM Tree**:
    - **Contention**: What is the core thesis?
    - **Reasons**: What propositions are offered in support?

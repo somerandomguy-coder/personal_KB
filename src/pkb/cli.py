@@ -7,8 +7,11 @@ YAML frontmatter & wikilink linting, and FastMCP / dashboard server hosting.
 from __future__ import annotations
 
 import asyncio
+from importlib import resources
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from typing import Any, Optional
 
@@ -16,8 +19,7 @@ import click
 
 from pkb.config import PKBConfig
 from pkb.migration import MigrationEngine
-from pkb.projections.hipporag import HippoRAGProjection
-from pkb.projections.hybrid_baseline import HybridBaselineProjection
+from pkb.projections.registry import build_projections
 from pkb.sync_ledger import SyncLedger
 
 
@@ -52,38 +54,10 @@ async def _init_migration_engine(
     ledger_path = internal_dir / "sync_ledger.db"
     ledger = SyncLedger(ledger_path)
 
-    hybrid_path = projections_dir / "hybrid.db"
-    hippo_path = projections_dir / "hipporag.json"
-
     is_mock = mock or (os.environ.get("PKB_MOCK_PROJECTIONS") == "1")
-
-    if is_mock:
-        hybrid = HybridBaselineProjection(
-            hybrid_path,
-            use_mock_embeddings=True,
-        )
-        hippo = HippoRAGProjection(
-            hippo_path,
-            use_mock_embeddings=True,
-            use_mock_extractor=True,
-        )
-    else:
-        hybrid = HybridBaselineProjection(
-            hybrid_path,
-            embedding_model=config.embedding_model,
-        )
-        hippo = HippoRAGProjection(
-            hippo_path,
-            embedding_model=config.embedding_model,
-        )
-
-    await hybrid.init()
-    await hippo.init()
-
-    projections = {
-        "hybrid": hybrid,
-        "hipporag": hippo,
-    }
+    projections = build_projections(config, projections_dir, mock=is_mock)
+    for proj in projections.values():
+        await proj.init()
 
     migrator = MigrationEngine(
         vault_root=vault_dir,
@@ -225,6 +199,65 @@ def rebuild_projection(ctx: click.Context, projection_name: str) -> None:
 
 
 # ==============================================================================
+# Command: pkb init
+# ==============================================================================
+
+VAULT_GITIGNORE = "# pkb's search index and ledger: rebuildable from the notes\n.pkb/\n"
+
+
+@cli.command("init")
+@click.argument("path", type=click.Path(file_okay=False, path_type=Path))
+@click.option("--no-git", is_flag=True, default=False, help="Do not create a git repository.")
+def init(path: Path, no_git: bool) -> None:
+    """Create a new learning vault at PATH, as its own git repository.
+
+    The vault gets the folder layout, the agent contract (AGENTS.md / CLAUDE.md),
+    the skills, and an .mcp.json that starts `pkb serve`.
+    """
+    target = path.resolve()
+    if target.exists() and any(target.iterdir()):
+        raise click.ClickException(f"{target} already exists and is not empty.")
+
+    template = resources.files("pkb") / "vault_template"
+    with resources.as_file(template) as template_dir:
+        shutil.copytree(
+            template_dir,
+            target,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns(".pkb", "__pycache__"),
+        )
+    (target / ".gitignore").write_text(VAULT_GITIGNORE, encoding="utf-8")
+    click.echo(f"Created vault at {target}")
+
+    if not no_git:
+        git = shutil.which("git")
+        if git is None:
+            click.echo("git not found: skipped creating the repository.", err=True)
+        else:
+            subprocess.run([git, "init", "-q"], cwd=target, check=True)
+            subprocess.run([git, "add", "-A"], cwd=target, check=True)
+            commit = subprocess.run(
+                [git, "commit", "-q", "-m", "Initialize learning vault from pkb template"],
+                cwd=target,
+                capture_output=True,
+                text=True,
+            )
+            if commit.returncode == 0:
+                click.echo("Initialized git repository with the first commit.")
+            else:
+                click.echo(
+                    "Initialized git repository, but the first commit failed "
+                    f"(is git user.name/user.email set?): {commit.stderr.strip()}",
+                    err=True,
+                )
+
+    click.echo("\nNext steps:")
+    click.echo("  1. Make sure `pkb` is on your PATH, e.g. `uv tool install --editable <pkb repo>`")
+    click.echo(f"  2. cd {target}")
+    click.echo("  3. claude   (approve the 'pkb' MCP server when asked)")
+
+
+# ==============================================================================
 # Command: pkb lint
 # ==============================================================================
 
@@ -267,14 +300,22 @@ def lint(ctx: click.Context) -> None:
 @click.option(
     "--port",
     type=int,
-    default=8765,
-    help="Port for local web dashboard and SSE server (default: 8765).",
+    default=8787,
+    help="Port for the local web dashboard (default: 8787; AnkiConnect uses 8765).",
 )
 @click.pass_context
 def serve(ctx: click.Context, transport: str, port: int) -> None:
     """Start FastMCP server (stdio) or local web dashboard + SSE on specified port."""
     vault_path: Path = ctx.obj["vault"]
     mock: bool = ctx.obj.get("mock", False)
+
+    # Resolving to the wrong folder (e.g. a home directory) would index every
+    # Markdown file under it, so only serve folders that are recognisably vaults.
+    if not any((vault_path / marker).exists() for marker in ("AGENTS.md", ".pkb")):
+        raise click.ClickException(
+            f"{vault_path} is not a pkb vault (no AGENTS.md or .pkb/). "
+            "Create one with `pkb init <path>` or pass --vault."
+        )
 
     if transport.lower() == "stdio":
         from pkb.mcp_server import create_pkb_mcp_server

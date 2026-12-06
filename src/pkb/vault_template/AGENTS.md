@@ -62,7 +62,7 @@ When the learner is stuck, struggles with a contrasting case, or requests guidan
   2. *Meaning-focused output* (25%): Communicative speaking/writing (Swain's Pushed Output).
   3. *Language-focused learning* (25%): Deliberate study of collocations, grammar patterns, and phonology.
   4. *Fluency development* (25%): Fast retrieval of previously known material under time pressure.
-- **Krashen $i+1$ Comprehensible Input**: Passages generated for reading or listening must calibrate tightly to the learner's Anki FSRS lexicon (`pkb_get_fsrs_due_words`), ensuring 95%–98% lexical coverage so the learner can infer the remaining 2%–5% from context.
+- **Krashen $i+1$ Comprehensible Input**: Passages generated for reading or listening must calibrate tightly to the learner's Anki lexicon (`pkb_get_anki_words`, status `known`), ensuring 95%–98% lexical coverage so the learner can infer the remaining 2%–5% from context.
 - **Swain Pushed Output**: After input comprehension, prompt the learner to produce original sentences using target structures, highlighting the gap between their output and native forms.
 
 ---
@@ -79,21 +79,21 @@ Agents must respect the following read/write boundaries across the vault topolog
 | `20-scratchpad-pretests/` | Human | Allow | Ask | Pretest hypotheses and exploratory scratchpads |
 | `30-permanent-zettelkasten/` | Human | Allow | Ask (Critique only) | Human synthesis only; AI appends critique blocks via `pkb_append_critique` |
 | `40-syntheses-and-reviews/` | AI Agent | Allow | Allow | Linting reports, analogy audits, staged flashcards |
-| `.pkb/` | System | Allow | Auto | System internals, SQLite ledger, PPR graph projections |
+| `.pkb/` | System | Allow | Auto | System internals: SQLite ledger and rebuildable search indexes |
 
 ---
 
 ## 6. FastMCP Tools Protocol
 
 Agents interface with the vault via the following FastMCP tools:
-1. `pkb_search(query, mode, top_k)`: Query the vault using `associative` (HippoRAG 2 PPR), `exact` (BM25), `vector`, or `hybrid` (RRF).
+1. `pkb_search(query, mode, top_k)`: Query the vault using `hybrid` (default: BM25 + vectors fused with RRF), `exact` (BM25), or `vector`. `associative` (experimental HippoRAG graph) only works when the server runs with `PKB_ENABLE_HIPPORAG=1`; otherwise it falls back to hybrid.
 2. `pkb_bridge_concept(target_concept, domain)`: Discover prerequisite base concepts in the vault for Structure-Mapping analogies.
 3. `pkb_get_note(path_or_title)`: Retrieve full note text, frontmatter, backlinks, and wikilinks.
 4. `pkb_create_scratchpad(title, domain, hypothesis)`: Initialize a pretest file for Phase 1 contrasting cases.
 5. `pkb_append_critique(note_path, critique)`: Append non-destructive Socratic feedback to human permanent notes.
-6. `pkb_lint_vault()`: Audit vault health (orphans, unstated co-premises, broken links).
+6. `pkb_lint_vault()`: Check frontmatter (title, domain) and broken `[[wikilinks]]`. It does not detect orphans or unstated co-premises; audit those by reading the notes.
 7. `pkb_stage_flashcards(source_note, cards)`: Stage atomic flashcards into `.pkb/staged_flashcards.json` for human review in the dashboard (`pkb serve --transport sse`).
-8. `pkb_get_fsrs_due_words(deck_name, limit)`: Fetch mature Anki vocabulary for calibrated $i+1$ passage generation.
+8. `pkb_get_anki_words(deck_name, status, limit)`: Fetch Anki vocabulary through AnkiConnect. `known` (mature cards, the default) is the 95–98% base for $i+1$ passages; `due` and `learning` are the few new or shaky words to weave in. Fails with an error if Anki is not running.
 
 ---
 

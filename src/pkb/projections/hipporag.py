@@ -221,8 +221,19 @@ class HippoRAGProjection(IProjectionEngine):
         else:
             self._nodes[node_id].update(kwargs)
 
-    def _add_edge(self, source: str, target: str, relation: str, weight: float = 1.0) -> None:
-        """Add an undirected edge between two nodes with a relation and weight."""
+    def _add_edge(
+        self,
+        source: str,
+        target: str,
+        relation: str,
+        weight: float = 1.0,
+        doc_id: Optional[str] = None,
+    ) -> None:
+        """Add an undirected edge between two nodes with a relation and weight.
+
+        doc_id records which document produced the edge, so re-indexing or deleting
+        that document can remove exactly its contributions. Synonym edges have none.
+        """
         if source == target:
             return
 
@@ -231,6 +242,7 @@ class HippoRAGProjection(IProjectionEngine):
             "target": target,
             "relation": relation,
             "weight": weight,
+            "doc_id": doc_id,
         })
 
         if source not in self._adj:
@@ -336,7 +348,8 @@ class HippoRAGProjection(IProjectionEngine):
                         source TEXT NOT NULL,
                         target TEXT NOT NULL,
                         relation TEXT NOT NULL,
-                        weight REAL NOT NULL
+                        weight REAL NOT NULL,
+                        doc_id TEXT
                     )
                 """)
                 conn.execute("DELETE FROM hipporag_nodes")
@@ -362,10 +375,10 @@ class HippoRAGProjection(IProjectionEngine):
                 for e in self._edges:
                     conn.execute(
                         """
-                        INSERT INTO hipporag_edges (source, target, relation, weight)
-                        VALUES (?, ?, ?, ?)
+                        INSERT INTO hipporag_edges (source, target, relation, weight, doc_id)
+                        VALUES (?, ?, ?, ?, ?)
                         """,
-                        (e["source"], e["target"], e["relation"], e["weight"]),
+                        (e["source"], e["target"], e["relation"], e["weight"], e.get("doc_id")),
                     )
         finally:
             conn.close()
@@ -390,7 +403,9 @@ class HippoRAGProjection(IProjectionEngine):
                 self._nodes[n_id] = dict(row)
                 self._adj[n_id] = {}
 
-            cur.execute("SELECT source, target, relation, weight FROM hipporag_edges")
+            edge_cols = {r[1] for r in cur.execute("PRAGMA table_info(hipporag_edges)")}
+            doc_col = "doc_id" if "doc_id" in edge_cols else "NULL AS doc_id"
+            cur.execute(f"SELECT source, target, relation, weight, {doc_col} FROM hipporag_edges")
             for row in cur.fetchall():
                 e = dict(row)
                 self._edges.append(e)
@@ -424,6 +439,9 @@ class HippoRAGProjection(IProjectionEngine):
 
     async def index_document(self, doc: ParsedDocument) -> None:
         """Incrementally index a document: extract triples, link passages, and add synonym bridges."""
+        # 0. Re-indexing an edited note must not keep links from its old text
+        self._remove_document_contributions(doc.id)
+
         # 1. Add Passage Node
         snippet = self._extract_snippet(doc.content)
         self._add_node(
@@ -443,7 +461,7 @@ class HippoRAGProjection(IProjectionEngine):
         # Connect Title Entity
         self._add_node(doc.title, "phrase")
         new_phrases.add(doc.title)
-        self._add_edge(doc.id, doc.title, "has_title", 1.0)
+        self._add_edge(doc.id, doc.title, "has_title", 1.0, doc_id=doc.id)
 
         # Connect Wikilink Entities
         for link in doc.wikilinks:
@@ -451,8 +469,8 @@ class HippoRAGProjection(IProjectionEngine):
             if clean_link:
                 self._add_node(clean_link, "phrase")
                 new_phrases.add(clean_link)
-                self._add_edge(doc.id, clean_link, "mentions", 1.0)
-                self._add_edge(doc.title, clean_link, "links to", 1.0)
+                self._add_edge(doc.id, clean_link, "mentions", 1.0, doc_id=doc.id)
+                self._add_edge(doc.title, clean_link, "links to", 1.0, doc_id=doc.id)
 
         # Connect Triple Entities & Predicates
         for s, p, o in triples:
@@ -461,13 +479,13 @@ class HippoRAGProjection(IProjectionEngine):
             if subj:
                 self._add_node(subj, "phrase")
                 new_phrases.add(subj)
-                self._add_edge(doc.id, subj, "mentions", 1.0)
+                self._add_edge(doc.id, subj, "mentions", 1.0, doc_id=doc.id)
             if obj:
                 self._add_node(obj, "phrase")
                 new_phrases.add(obj)
-                self._add_edge(doc.id, obj, "mentions", 1.0)
+                self._add_edge(doc.id, obj, "mentions", 1.0, doc_id=doc.id)
             if subj and obj:
-                self._add_edge(subj, obj, p, 1.0)
+                self._add_edge(subj, obj, p, 1.0, doc_id=doc.id)
 
         # 3. Dense Synonym Bridge Construction
         # Compute embeddings for new phrase nodes
@@ -497,42 +515,60 @@ class HippoRAGProjection(IProjectionEngine):
 
         self._save()
 
-    async def delete_document(self, doc_id: str) -> None:
-        """Remove a document passage node and associated dangling edges."""
-        if doc_id not in self._nodes:
-            return
+    def _remove_document_contributions(self, doc_id: str) -> bool:
+        """Remove a document's passage node, every edge it produced, and orphaned phrases.
 
-        # Remove passage node
-        del self._nodes[doc_id]
-
-        # Filter out edges connected to doc_id
-        self._edges = [
+        Returns True if anything was removed.
+        """
+        had_passage = doc_id in self._nodes
+        kept = [
             e for e in self._edges
-            if e["source"] != doc_id and e["target"] != doc_id
+            if e.get("doc_id") != doc_id and e["source"] != doc_id and e["target"] != doc_id
         ]
+        if not had_passage and len(kept) == len(self._edges):
+            return False
 
-        # Rebuild adjacency
-        self._adj.clear()
-        for node_id in self._nodes:
-            self._adj[node_id] = {}
+        self._nodes.pop(doc_id, None)
+        self._edges = kept
 
+        # Rebuild adjacency from remaining edges
+        self._adj = {node_id: {} for node_id in self._nodes}
         for edge in self._edges:
             s, t, w = edge["source"], edge["target"], float(edge.get("weight", 1.0))
             if s in self._adj and t in self._adj:
                 self._adj[s][t] = max(self._adj[s].get(t, 0.0), w)
                 self._adj[t][s] = max(self._adj[t].get(s, 0.0), w)
 
-        # Prune orphan phrase nodes with degree 0
-        orphans = [
+        # Every phrase a document produces is tied to its passage node, so a phrase
+        # no passage touches is an orphan, even if a synonym edge still links it to
+        # another phrase. Drop orphans and their synonym edges.
+        mentioned: set[str] = set()
+        for edge in self._edges:
+            for a, b in ((edge["source"], edge["target"]), (edge["target"], edge["source"])):
+                if self._nodes.get(a, {}).get("type") == "passage":
+                    mentioned.add(b)
+        orphans = {
             n_id for n_id, n_data in self._nodes.items()
-            if n_data.get("type") == "phrase" and len(self._adj.get(n_id, {})) == 0
-        ]
-        for orphan in orphans:
-            del self._nodes[orphan]
-            del self._adj[orphan]
-            self._phrase_embeddings.pop(orphan, None)
+            if n_data.get("type") == "phrase" and n_id not in mentioned
+        }
+        if orphans:
+            self._edges = [
+                e for e in self._edges
+                if e["source"] not in orphans and e["target"] not in orphans
+            ]
+            for orphan in orphans:
+                self._nodes.pop(orphan, None)
+                self._adj.pop(orphan, None)
+                self._phrase_embeddings.pop(orphan, None)
+            for neighbors in self._adj.values():
+                for orphan in orphans:
+                    neighbors.pop(orphan, None)
+        return True
 
-        self._save()
+    async def delete_document(self, doc_id: str) -> None:
+        """Remove a document passage node and everything it contributed to the graph."""
+        if self._remove_document_contributions(doc_id):
+            self._save()
 
     # --------------------------------------------------------------------------
     # Personalized PageRank (PPR) Diffusion

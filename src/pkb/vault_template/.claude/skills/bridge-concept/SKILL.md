@@ -28,8 +28,8 @@ The methodology is rooted in **Dedre Gentner's Structure-Mapping Theory (1983)**
 ## Tool Execution Flow
 
 1. **Discover Base Candidates**:
-   Invoke `pkb_bridge_concept(target_concept="...", domain="...")` to query the HippoRAG 2 Personalized PageRank associative graph.
-   If needed, run `pkb_search(query="...", mode="associative", top_k=5)` to locate multi-hop paths connecting existing permanent notes to the target.
+   Invoke `pkb_bridge_concept(target_concept="...", domain="...")` to find candidate base notes (hybrid keyword + vector search over the vault).
+   Search results match wording, not structure. Also search for the target's underlying mechanism stated in plain, domain-free words (e.g. "fixed-capacity consumer forces producer to slow down") with `pkb_search(query="...", top_k=10)`, then judge structural fit yourself.
 2. **Inspect Prior Knowledge**:
    Call `pkb_get_note(path_or_title="...")` on candidate base notes to verify the learner's exact formulation and depth of understanding.
 3. **Select Best Structural Fit**:

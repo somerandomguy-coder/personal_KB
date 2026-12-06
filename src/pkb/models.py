@@ -44,7 +44,7 @@ class QueryRequest(BaseModel):
     """Retriever query payload."""
 
     query: str
-    mode: str = "associative"
+    mode: str = "hybrid"
     top_k: int = 5
     domain_filter: Optional[str] = None
 

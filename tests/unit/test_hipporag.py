@@ -331,3 +331,45 @@ async def test_custom_llm_extractor(tmp_path: Path):
     assert "ConceptAlpha" in nodes
     assert "ConceptBeta" in nodes
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("store_name", ["graph.json", "graph.db"])
+async def test_reindex_edited_note_drops_stale_links(
+    tmp_path: Path,
+    store_name: str,
+    doc_flash_attention: ParsedDocument,
+    doc_cognitive_load: ParsedDocument,
+):
+    """Editing a note and re-indexing it must remove phrases and edges from its old text."""
+    graph_store = tmp_path / store_name
+    projection = HippoRAGProjection(graph_store, use_mock_extractor=True, use_mock_embeddings=True)
+    await projection.index_document(doc_flash_attention)
+    await projection.index_document(doc_cognitive_load)
+    assert "Standard Attention" in projection.get_nodes()
+
+    edited = doc_flash_attention.model_copy(
+        update={"content": "FlashAttention keeps hot data in SRAM.", "wikilinks": [], "content_hash": "ha2"}
+    )
+    await projection.index_document(edited)
+
+    nodes = projection.get_nodes()
+    # Phrases only the old text produced are gone
+    assert "Standard Attention" not in nodes
+    # Phrases another note still mentions survive
+    assert "IO Bandwidth" in nodes
+    # No edge references a removed node, and no old triple edge survives
+    for e in projection.get_edges():
+        assert e["source"] in nodes and e["target"] in nodes
+        assert e["relation"] != "tiles"
+
+    # Persisted state round-trips with provenance
+    reloaded = HippoRAGProjection(graph_store, use_mock_extractor=True, use_mock_embeddings=True)
+    await reloaded.init()
+    assert "Standard Attention" not in reloaded.get_nodes()
+    assert all("doc_id" in e for e in reloaded.get_edges())
+
+    # Deleting the other note leaves only the edited note's contributions
+    await reloaded.delete_document(doc_cognitive_load.id)
+    assert "IO Bandwidth" not in reloaded.get_nodes()
+    assert doc_flash_attention.id in reloaded.get_nodes()

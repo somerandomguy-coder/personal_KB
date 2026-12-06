@@ -4,10 +4,12 @@ import yaml
 from pkb.parser import VaultParser
 from pkb.sync_ledger import SyncLedger
 
+TEMPLATE = Path(__file__).resolve().parents[2] / "src" / "pkb" / "vault_template"
+
 
 def test_vault_structure_exists():
-    vault = Path("learning-vault")
-    assert vault.is_dir(), "learning-vault directory must exist"
+    vault = TEMPLATE
+    assert vault.is_dir(), "vault template directory must exist"
 
     required_dirs = [
         vault / "00-index",
@@ -36,12 +38,12 @@ def test_vault_structure_exists():
 
 
 def test_root_pedagogical_contracts():
-    vault = Path("learning-vault")
+    vault = TEMPLATE
     agents_md = vault / "AGENTS.md"
     claude_md = vault / "CLAUDE.md"
 
-    assert agents_md.is_file(), "learning-vault/AGENTS.md must exist"
-    assert claude_md.is_file(), "learning-vault/CLAUDE.md must exist"
+    assert agents_md.is_file(), "template AGENTS.md must exist"
+    assert claude_md.is_file(), "template CLAUDE.md must exist"
 
     agents_content = agents_md.read_text(encoding="utf-8")
     claude_content = claude_md.read_text(encoding="utf-8")
@@ -76,7 +78,7 @@ def test_root_pedagogical_contracts():
 
 
 def test_starter_index_files():
-    vault = Path("learning-vault")
+    vault = TEMPLATE
     start_here = vault / "00-index" / "00-start-here.md"
     index_md = vault / "00-index" / "index.md"
     log_md = vault / "00-index" / "log.md"
@@ -101,8 +103,8 @@ def test_starter_index_files():
 
 
 def test_skills_exist_and_conform_to_spec():
-    skills_dir = Path("learning-vault/.claude/skills")
-    assert skills_dir.is_dir(), "learning-vault/.claude/skills directory must exist"
+    skills_dir = TEMPLATE / ".claude" / "skills"
+    assert skills_dir.is_dir(), "template .claude/skills directory must exist"
 
     skills = {
         "bridge-concept": [
@@ -160,7 +162,7 @@ def test_skills_exist_and_conform_to_spec():
 
 
 def test_vault_scaffold_parser_and_ledger_integration(tmp_path: Path):
-    vault = Path("learning-vault")
+    vault = TEMPLATE
     start_here = vault / "00-index" / "00-start-here.md"
 
     # VaultParser handles starter files

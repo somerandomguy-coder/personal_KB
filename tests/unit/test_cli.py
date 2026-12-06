@@ -288,3 +288,46 @@ def test_resolve_vault_path_precedence(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setenv("PKB_VAULT_PATH", str(pkb_env))
     assert _resolve_vault_path(None) == pkb_env.resolve()
     assert _resolve_vault_path(str(explicit)) == explicit.resolve()
+
+
+def test_cli_init_creates_vault_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """pkb init copies the template into a new folder and makes it its own git repository."""
+    import shutil
+    import subprocess
+
+    for var, val in {
+        "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+    }.items():
+        monkeypatch.setenv(var, val)
+
+    target = tmp_path / "my-vault"
+    result = CliRunner().invoke(cli, ["init", str(target)])
+    assert result.exit_code == 0, result.output
+
+    for rel in ["AGENTS.md", "CLAUDE.md", ".mcp.json", ".gitignore",
+                ".claude/settings.json", ".claude/skills/bridge-concept/SKILL.md",
+                "00-index/00-start-here.md", "30-permanent-zettelkasten/31-programming-ai/.gitkeep"]:
+        assert (target / rel).exists(), rel
+    assert not (target / ".pkb").exists()
+    assert ".pkb/" in (target / ".gitignore").read_text(encoding="utf-8")
+    assert json.loads((target / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["pkb"]["command"] == "pkb"
+
+    if shutil.which("git"):
+        log = subprocess.run(["git", "log", "--oneline"], cwd=target, capture_output=True, text=True, check=True)
+        assert len(log.stdout.strip().splitlines()) == 1
+        tracked = subprocess.run(["git", "ls-files"], cwd=target, capture_output=True, text=True, check=True).stdout
+        assert "AGENTS.md" in tracked and ".claude/skills/bridge-concept/SKILL.md" in tracked
+
+    # Refuses to overwrite a non-empty folder
+    again = CliRunner().invoke(cli, ["init", str(target)])
+    assert again.exit_code != 0 and "not empty" in again.output
+
+
+def test_cli_serve_refuses_non_vault_folder(tmp_path: Path):
+    """serve must not index an arbitrary folder it resolved to by mistake."""
+    (tmp_path / "random.md").write_text("# not a vault\n", encoding="utf-8")
+    result = CliRunner().invoke(cli, ["--vault", str(tmp_path), "serve"])
+    assert result.exit_code != 0
+    assert "not a pkb vault" in result.output
+    assert not (tmp_path / ".pkb").exists()

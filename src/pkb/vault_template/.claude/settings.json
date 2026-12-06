@@ -5,7 +5,7 @@
       "mcp__pkb__pkb_bridge_concept",
       "mcp__pkb__pkb_get_note",
       "mcp__pkb__pkb_lint_vault",
-      "mcp__pkb__pkb_get_fsrs_due_words",
+      "mcp__pkb__pkb_get_anki_words",
       "mcp__pkb__pkb_stage_flashcards"
     ],
     "ask": [

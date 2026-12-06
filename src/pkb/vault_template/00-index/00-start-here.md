@@ -68,5 +68,5 @@ Your knowledge base is organized into five functional tiers following cognitive 
    - Add YAML frontmatter with `title`, `domain`, `tags`, and `aliases`.
    - Write your atomic note and link related concepts with Obsidian wikilinks.
 3. **Auditing & Flashcards**:
-   - Run `pkb_lint_vault` to find orphans and broken links.
+   - Run `pkb_lint_vault` to find missing frontmatter and broken links.
    - Run `pkb_stage_flashcards` to draft review cards into `40-syntheses-and-reviews/`.

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-import os
 from pathlib import Path
 import sqlite3
 import time
@@ -9,6 +8,7 @@ from typing import Any, Generator, Optional
 
 from pkb.models import ParsedDocument
 from pkb.parser import VaultParser
+from pkb.vault import iter_note_files
 
 
 class SyncLedger:
@@ -90,38 +90,30 @@ class SyncLedger:
         modified: list[ParsedDocument] = []
         seen_ids: set[str] = set()
 
-        # 2. Walk directory, skipping hidden folders and .pkb
-        for current_root, dirs, files in os.walk(root_path):
-            # Prune hidden directories and .pkb in-place
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d != ".pkb"]
+        # 2. Walk the vault's notes (hidden folders and agent instruction files excluded)
+        for file_path in iter_note_files(root_path):
+            try:
+                doc_id = file_path.resolve().relative_to(root_path).as_posix()
+            except ValueError:
+                doc_id = file_path.relative_to(root_path).as_posix()
 
-            for file_name in files:
-                if file_name.startswith(".") or not file_name.lower().endswith(".md"):
-                    continue
+            seen_ids.add(doc_id)
 
-                file_path = Path(current_root) / file_name
-                try:
-                    doc_id = file_path.resolve().relative_to(root_path).as_posix()
-                except ValueError:
-                    doc_id = file_path.relative_to(root_path).as_posix()
+            try:
+                stat_mtime = file_path.stat().st_mtime
+            except OSError:
+                stat_mtime = 0.0
 
-                seen_ids.add(doc_id)
-
-                try:
-                    stat_mtime = file_path.stat().st_mtime
-                except OSError:
-                    stat_mtime = 0.0
-
-                if doc_id not in tracked:
+            if doc_id not in tracked:
+                parsed = VaultParser.parse_file(file_path, vault_root=root_path)
+                added.append(parsed)
+            else:
+                db_hash, db_mtime = tracked[doc_id]
+                # Check if mtime has changed significantly
+                if abs(stat_mtime - db_mtime) > 1e-4:
                     parsed = VaultParser.parse_file(file_path, vault_root=root_path)
-                    added.append(parsed)
-                else:
-                    db_hash, db_mtime = tracked[doc_id]
-                    # Check if mtime has changed significantly
-                    if abs(stat_mtime - db_mtime) > 1e-4:
-                        parsed = VaultParser.parse_file(file_path, vault_root=root_path)
-                        if parsed.content_hash != db_hash:
-                            modified.append(parsed)
+                    if parsed.content_hash != db_hash:
+                        modified.append(parsed)
 
         # 3. Identify deleted files (tracked in db but no longer on disk)
         deleted: list[str] = [doc_id for doc_id in tracked if doc_id not in seen_ids]

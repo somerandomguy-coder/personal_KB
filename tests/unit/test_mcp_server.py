@@ -68,7 +68,7 @@ async def test_mcp_tools_registration(test_vault: Path):
         "pkb_append_critique",
         "pkb_lint_vault",
         "pkb_stage_flashcards",
-        "pkb_get_fsrs_due_words",
+        "pkb_get_anki_words",
     ]
 
     for tool_name in expected_tools:
@@ -262,14 +262,45 @@ async def test_pkb_stage_flashcards(test_vault: Path):
 
 
 @pytest.mark.asyncio
-async def test_pkb_get_fsrs_due_words_graceful_fallback(test_vault: Path):
-    """Verify pkb_get_fsrs_due_words returns a graceful fallback when AnkiConnect is unreachable."""
+async def test_pkb_get_anki_words_queries_by_status(test_vault: Path, monkeypatch: pytest.MonkeyPatch):
+    """'known' asks Anki for mature cards (not due ones) and returns each card's first field."""
+    import pkb.mcp_server as mcp_module
+
+    calls: list[tuple[str, dict]] = []
+
+    def fake_ankiconnect(url: str, action: str, params: dict):
+        calls.append((action, params))
+        if action == "findCards":
+            return [11, 12]
+        return [
+            {"fields": {"Back": {"value": "student", "order": 1}, "Word": {"value": "<b>gakusei</b>", "order": 0}}},
+            {"fields": {"Front": {"value": "sensei", "order": 0}}},
+        ]
+
+    monkeypatch.setattr(mcp_module, "_ankiconnect", fake_ankiconnect)
     server = create_pkb_mcp_server(vault_path=test_vault, mock_projections=True)
 
-    due_words = await server.pkb_get_fsrs_due_words(deck_name="Default", limit=10)
-    assert isinstance(due_words, list)
-    # When Anki is offline, returns fallback strings rather than raising an unhandled connection error
-    assert len(due_words) >= 0
+    words = await server.pkb_get_anki_words(deck_name="Japanese", status="known", limit=10)
+    assert words == ["gakusei", "sensei"]
+    query = calls[0][1]["query"]
+    assert 'deck:"Japanese"' in query and "prop:ivl>=21" in query and "is:due" not in query
+
+    calls.clear()
+    await server.pkb_get_anki_words(deck_name="Japanese", status="due")
+    assert "is:due" in calls[0][1]["query"]
+
+    with pytest.raises(ValueError):
+        await server.pkb_get_anki_words(deck_name="Japanese", status="mature-ish")
+
+
+@pytest.mark.asyncio
+async def test_pkb_get_anki_words_offline_raises(test_vault: Path, monkeypatch: pytest.MonkeyPatch):
+    """When AnkiConnect is down the tool reports an error instead of returning a fake word."""
+    monkeypatch.setenv("PKB_ANKICONNECT_URL", "http://127.0.0.1:9")
+    server = create_pkb_mcp_server(vault_path=test_vault, mock_projections=True)
+
+    with pytest.raises(RuntimeError, match="AnkiConnect is not reachable"):
+        await server.pkb_get_anki_words(deck_name="Default")
 
 
 @pytest.mark.asyncio
@@ -282,3 +313,54 @@ async def test_fastmcp_call_tool_interface(test_vault: Path):
     structured = result.structured_content
     assert structured["title"] == "Attention Mechanism"
     assert structured["domain"] == "programming-ai"
+
+
+@pytest.mark.asyncio
+async def test_create_scratchpad_never_overwrites_earlier_pretest(test_vault: Path):
+    """Two pretests with the same title on the same day must both survive."""
+    server = create_pkb_mcp_server(vault_path=test_vault, mock_projections=True)
+
+    first = await server.pkb_create_scratchpad("Docker", "programming-ai", "First guess")
+    second = await server.pkb_create_scratchpad("Docker", "programming-ai", "Second guess")
+
+    assert first != second
+    assert "First guess" in (test_vault / first).read_text(encoding="utf-8")
+    assert "Second guess" in (test_vault / second).read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_agent_instruction_files_are_not_notes(test_vault: Path):
+    """AGENTS.md / CLAUDE.md must not be indexed, searched, or returned as notes."""
+    (test_vault / "AGENTS.md").write_text("# Contract\nAttention Mechanism rules for agents.\n", encoding="utf-8")
+    (test_vault / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+    server = create_pkb_mcp_server(vault_path=test_vault, mock_projections=True)
+
+    res = await server.pkb_search(query="Attention Mechanism rules for agents", mode="hybrid", top_k=10)
+    ids = {m["document_id"] for m in res["matches"]}
+    assert "AGENTS.md" not in ids and "CLAUDE.md" not in ids
+    assert server.ledger.get_document("AGENTS.md") is None
+
+    with pytest.raises(FileNotFoundError):
+        await server.pkb_get_note("AGENTS.md")
+
+    lint = await server.pkb_lint_vault()
+    assert not any(i["document_id"] in ("AGENTS.md", "CLAUDE.md") for i in lint["issues"])
+
+
+@pytest.mark.asyncio
+async def test_default_config_uses_hybrid_and_skips_hipporag(test_vault: Path, monkeypatch: pytest.MonkeyPatch):
+    """Without PKB_ENABLE_HIPPORAG, no graph projection is built and associative falls back to hybrid."""
+    monkeypatch.delenv("PKB_ENABLE_HIPPORAG", raising=False)
+    server = create_pkb_mcp_server(vault_path=test_vault, mock_projections=True)
+    assert set(server.projections) == {"hybrid"}
+
+    default = await server.pkb_search(query="Attention Mechanism")
+    assert default["mode"] == "hybrid"
+    assert default["matches"][0]["title"] == "Attention Mechanism"
+
+    fallback = await server.pkb_search(query="Attention Mechanism", mode="associative")
+    assert fallback["mode"] == "hybrid" and "PKB_ENABLE_HIPPORAG" in fallback["note"]
+
+    bridge = await server.pkb_bridge_concept(target_concept="softmax alignment weights")
+    assert bridge["candidates"]
+    assert not (test_vault / ".pkb" / "projections" / "hipporag.json").exists()
