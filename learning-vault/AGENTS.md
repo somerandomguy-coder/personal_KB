@@ -92,14 +92,14 @@ Agents interface with the vault via the following FastMCP tools:
 4. `pkb_create_scratchpad(title, domain, hypothesis)`: Initialize a pretest file for Phase 1 contrasting cases.
 5. `pkb_append_critique(note_path, critique)`: Append non-destructive Socratic feedback to human permanent notes.
 6. `pkb_lint_vault()`: Audit vault health (orphans, unstated co-premises, broken links).
-7. `pkb_stage_flashcards(source_note, cards)`: Stage atomic flashcards into `40-syntheses-and-reviews/` for human review.
+7. `pkb_stage_flashcards(source_note, cards)`: Stage atomic flashcards into `.pkb/staged_flashcards.json` for human review in the dashboard (`pkb serve --transport sse`).
 8. `pkb_get_fsrs_due_words(deck_name, limit)`: Fetch mature Anki vocabulary for calibrated $i+1$ passage generation.
 
 ---
 
 ## 7. Active Agent Skills
 
-When executing complex pedagogical operations, activate the standardized skills located in `.agents/skills/`:
+When executing complex pedagogical operations, activate the standardized skills located in `.claude/skills/` (relative to this vault):
 - **`bridge-concept`**: Gentner Structure-Mapping analogies mapping familiar base concepts to new targets.
 - **`contrasting-cases`**: Schwartz & Bransford minimal variation case pairs for Phase 1 pretesting.
 - **`argument-map-audit`**: CAAM Golden Rule auditing for enthymemes, co-premises, and rebuttals.

@@ -217,7 +217,7 @@ The server is implemented in Python using FastMCP, supporting both `stdio` and H
    - **Sync & Projection Control Center**: Live view of sync ledger, one-click re-index, and rebuild buttons.
    - **Flashcard Staging Preview**: Web interface to approve, edit, or reject staged Anki flashcards before syncing.
 3. **Agent Workflows (Claude Code & Antigravity)**:
-   - Guided by `.agents/skills/` (`bridge-concept`, `contrasting-cases`, `argument-map-audit`, `language-i-plus-1`).
+   - Guided by `learning-vault/.claude/skills/` (`bridge-concept`, `contrasting-cases`, `argument-map-audit`, `language-i-plus-1`).
 
 ---
 

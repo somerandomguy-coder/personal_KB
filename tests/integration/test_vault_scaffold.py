@@ -46,7 +46,12 @@ def test_root_pedagogical_contracts():
     agents_content = agents_md.read_text(encoding="utf-8")
     claude_content = claude_md.read_text(encoding="utf-8")
 
-    for name, content in [("AGENTS.md", agents_content), ("CLAUDE.md", claude_content)]:
+    # CLAUDE.md must import AGENTS.md (single source of truth) rather than duplicate it
+    assert re.search(r"^@AGENTS\.md\s*$", claude_content, re.MULTILINE), (
+        "CLAUDE.md must import the contract with an '@AGENTS.md' line"
+    )
+
+    for name, content in [("AGENTS.md", agents_content)]:
         # Socratic tutoring & Inverted LLM Wiki Rule
         assert "Inverted LLM Wiki Rule" in content, f"{name} must state Inverted LLM Wiki Rule"
         assert "30-permanent-zettelkasten" in content, f"{name} must reference 30-permanent-zettelkasten"
@@ -96,8 +101,8 @@ def test_starter_index_files():
 
 
 def test_skills_exist_and_conform_to_spec():
-    skills_dir = Path(".agents/skills")
-    assert skills_dir.is_dir(), ".agents/skills directory must exist"
+    skills_dir = Path("learning-vault/.claude/skills")
+    assert skills_dir.is_dir(), "learning-vault/.claude/skills directory must exist"
 
     skills = {
         "bridge-concept": [

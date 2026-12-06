@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "pkb": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--project",
+        "${CLAUDE_PROJECT_DIR:-.}/..",
+        "pkb",
+        "serve"
+      ]
+    }
+  }
+}

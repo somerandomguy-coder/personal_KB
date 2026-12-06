@@ -22,12 +22,17 @@ from pkb.sync_ledger import SyncLedger
 
 
 def _resolve_vault_path(vault_arg: Optional[str]) -> Path:
-    """Resolve vault path from argument, environment variable, or default config."""
+    """Resolve vault path: --vault, then PKB_VAULT_PATH, then CLAUDE_PROJECT_DIR, then cwd.
+
+    Claude Code sets CLAUDE_PROJECT_DIR in the environment of MCP servers it launches
+    from a project .mcp.json, which locates the vault without relying on the cwd.
+    """
     if vault_arg:
         return Path(vault_arg).resolve()
-    env_vault = os.environ.get("PKB_VAULT_PATH")
-    if env_vault:
-        return Path(env_vault).resolve()
+    for env_name in ("PKB_VAULT_PATH", "CLAUDE_PROJECT_DIR"):
+        env_vault = os.environ.get(env_name)
+        if env_vault:
+            return Path(env_vault).resolve()
     return Path.cwd().resolve()
 
 

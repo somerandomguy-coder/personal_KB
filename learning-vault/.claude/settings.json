@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__pkb__pkb_search",
+      "mcp__pkb__pkb_bridge_concept",
+      "mcp__pkb__pkb_get_note",
+      "mcp__pkb__pkb_lint_vault",
+      "mcp__pkb__pkb_get_fsrs_due_words",
+      "mcp__pkb__pkb_stage_flashcards"
+    ],
+    "ask": [
+      "mcp__pkb__pkb_create_scratchpad",
+      "mcp__pkb__pkb_append_critique",
+      "Edit(/30-permanent-zettelkasten/**)",
+      "Edit(/20-scratchpad-pretests/**)",
+      "Edit(/AGENTS.md)",
+      "Edit(/CLAUDE.md)"
+    ],
+    "deny": [
+      "Edit(/10-raw-sources/**)"
+    ]
+  }
+}

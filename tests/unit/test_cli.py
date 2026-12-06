@@ -269,3 +269,22 @@ def test_dashboard_index_html_view(test_vault: Path):
     assert "PKB" in html or "Personal Knowledge Base" in html
     assert "graph" in html.lower()
     assert "flashcard" in html.lower()
+
+
+def test_resolve_vault_path_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """--vault wins, then PKB_VAULT_PATH, then CLAUDE_PROJECT_DIR (set by Claude Code for MCP servers), then cwd."""
+    from pkb.cli import _resolve_vault_path
+
+    explicit, pkb_env, claude_env, cwd = (tmp_path / n for n in ("explicit", "pkb", "claude", "cwd"))
+    for d in (explicit, pkb_env, claude_env, cwd):
+        d.mkdir()
+    monkeypatch.chdir(cwd)
+    monkeypatch.delenv("PKB_VAULT_PATH", raising=False)
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+
+    assert _resolve_vault_path(None) == cwd.resolve()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(claude_env))
+    assert _resolve_vault_path(None) == claude_env.resolve()
+    monkeypatch.setenv("PKB_VAULT_PATH", str(pkb_env))
+    assert _resolve_vault_path(None) == pkb_env.resolve()
+    assert _resolve_vault_path(str(explicit)) == explicit.resolve()
