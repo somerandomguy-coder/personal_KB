@@ -13,6 +13,7 @@ import urllib.request
 
 from fastmcp import FastMCP
 
+from pkb.concept_tools import register_concept_tools
 from pkb.config import PKBConfig
 from pkb.migration import MigrationEngine
 from pkb.models import QueryRequest, QueryResponse
@@ -586,5 +587,10 @@ def create_pkb_mcp_server(
         "pkb_stage_flashcards": pkb_stage_flashcards,
         "pkb_get_anki_words": pkb_get_anki_words,
     }
+
+    # Concept map tools (frontmatter-only writes)
+    for name, fn in register_concept_tools(mcp, vault_dir).items():
+        setattr(mcp, name, fn)
+        mcp.tools[name] = fn
 
     return mcp

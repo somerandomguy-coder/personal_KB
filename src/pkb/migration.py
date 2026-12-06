@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Optional
 import yaml
 
+from pkb.concepts import ConceptGraph
 from pkb.models import LintIssue, ParsedDocument
 from pkb.parser import VaultParser
 from pkb.projections.base import IProjectionEngine
@@ -270,4 +271,5 @@ class MigrationEngine:
                         )
                     )
 
+        issues.extend(ConceptGraph.load(self.vault_root).lint())
         return issues
