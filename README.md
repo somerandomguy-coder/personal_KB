@@ -10,7 +10,7 @@ This repository holds the code. Your knowledge lives in a separate **vault**: it
 uv tool install --editable .
 ```
 
-This puts the `pkb` command on your PATH. Editable means code changes here apply immediately.
+This puts the `pkb` command on your PATH. Editable means code changes here apply immediately. New dependencies don't: when `pyproject.toml` changes, run `uv tool install --editable . --reinstall`.
 
 ```powershell
 pkb init C:\path\to\learning-vault
