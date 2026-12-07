@@ -49,6 +49,15 @@ pkb --vault C:\path\to\learning-vault serve --transport http --host 0.0.0.0 --al
 - For HTTPS inside the tailnet, `tailscale serve --bg 8788` gives you `https://my-pc.tailnet-name.ts.net/mcp`; bind pkb to `127.0.0.1` then.
 - Allow port 8788 in the Windows firewall only for the Tailscale interface.
 
+## From your phone
+
+Two routes, depending on which app you learn in:
+
+- **Drive the agent on your PC from the phone** (works now, nothing to build). Claude Code keeps running on the PC with the local stdio server; the phone is only the screen. Use Claude Code's Remote Control, or an SSH app over Tailscale. No tokens, no open port.
+- **The Claude mobile app with the vault as a connector** (not built). Connectors are called from Anthropic's servers, not from the phone, so a Tailscale-only address can't be reached. It would need a public HTTPS address (for example Tailscale Funnel) and OAuth, which pkb doesn't have yet.
+
+An MCP client that runs *on* the phone and supports bearer tokens can use the Tailscale setup above directly.
+
 ## VPS with Docker and Caddy
 
 On the server (Docker and a DNS name pointing at it):

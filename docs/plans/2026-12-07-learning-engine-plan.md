@@ -1,7 +1,7 @@
 # Development Plan: From Note Vault to Learning Engine
 
 **Date:** 2026-12-07
-**Status:** Phases 0–6 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
+**Status:** Phases 0–6 done (2026-12-07). All open decisions settled (see section 10)
 **Builds on:** the review of 2026-12-07 and commit `3b7f8e1` (Claude Code wiring)
 
 ---
@@ -257,7 +257,7 @@ Suggested order: 0 → 1 → 3 → 2 → 4 → 5 → 6. The review loop comes be
 2. ~~**Separate vault repo**~~ Done in phase 0: `pkb init` creates a vault repo from `src/pkb/vault_template/`.
 3. ~~**Grading**~~ Decided: the agent's grade applies immediately; `pkb_override_review` changes it.
 4. ~~**Daily review cap**~~ Decided: 15 minutes (`PKB_REVIEW_DAILY_MINUTES`); a session can go past it when you ask.
-5. **Remote first or local first:** is the VPS needed soon, or is local plus Tailscale enough for now? Both are now supported (`docs/remote.md`); which one to run, and where the vault's private git remote lives, is yours to choose.
+5. ~~**Remote first or local first**~~ Decided (2026-12-08): local first. Today everything runs on one PC over stdio; when the phone joins, the server stays at home and is reached over Tailscale. No VPS for now.
 
 ---
 
