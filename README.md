@@ -36,7 +36,8 @@ What the vault provides:
 | `.mcp.json` | Starts `pkb serve`; the server finds the vault through `CLAUDE_PROJECT_DIR` |
 | `.claude/skills/` | `onboarding`, `review-session`, `bridge-concept`, `contrasting-cases`, `argument-map-audit`, `language-i-plus-1` |
 | `.claude/settings.json` | Enforces the access policy: no edits to `10-raw-sources/`; edits to your notes and pretests ask first; read-only `pkb` tools run without prompts |
-| `.gitignore` | Keeps `.pkb/` (the rebuildable index) out of git |
+| `.gitignore` | Keeps `.pkb/` (the rebuildable index) and Obsidian's window state out of git |
+| `.obsidian/graph.json` | Graph colour groups by `level/N` tag |
 
 ## The concept map
 
@@ -56,6 +57,24 @@ Ask your agent to "map out Kubernetes" or "find out what I know about deployment
 4. It ends with what you're ready to learn (`pkb_frontier`: concepts whose prerequisites you know, with your goals first) and any gaps (`pkb_find_gaps`). You choose; there's no fixed path. Park an area and it stops being suggested.
 
 To start from a [roadmap.sh](https://roadmap.sh) map instead, run `pkb import-roadmap docker` in your vault. Only topic names and how they nest are imported; the roadmap's order doesn't become prerequisites. roadmap.sh's licence allows personal use only, so the importer writes only into your vault and refuses to write into this repository.
+
+## Seeing your tree
+
+```powershell
+pkb serve --transport sse
+```
+
+Open http://127.0.0.1:8787 for your concept map:
+
+- Colour is your level (0 unknown to 5 deep). A faded node is rusty (low retention). A dashed outline means you're ready to learn it, and a gold outline marks a goal.
+- Arrows are `requires`; dotted lines are `related`; red dashes are `contrasts`; thin lines are `area`.
+- Filter by area, search, click a concept for its details and an "Open in Obsidian" link.
+- The time slider at the bottom replays your vault's git history: drag it back to see how your tree grew.
+- The bar on the left shows concepts per level, what's due today, what's ready to learn, and your review streak (no penalty for breaking it).
+
+Staged flashcards moved to http://127.0.0.1:8787/flashcards.
+
+**In Obsidian:** every concept carries a `level/N` tag, kept in step by the tools, and new vaults come with graph colour groups for those tags, so Obsidian's graph view colours notes by level too. For an existing vault, `pkb upgrade` adds the colour groups if you have none; `pkb tags` fixes the tags after hand edits.
 
 ## History
 
@@ -106,6 +125,7 @@ Run inside a vault, or pass `--vault <path>`:
 | `pkb status` | Show indexed notes and projections |
 | `pkb index` | Index new and changed notes |
 | `pkb import-roadmap <name or file.json> [--area] [--domain] [--commit]` | Add a roadmap.sh map to your vault as empty stubs (personal use only) |
+| `pkb tags` | Fix `level/N` tags after editing levels by hand |
 | `pkb lint` | Check frontmatter, broken `[[wikilinks]]` and the concept map (levels, missing concepts, prerequisite cycles) |
 | `pkb rebuild-projection <name\|all>` | Rebuild a search index from the notes |
 | `pkb serve` | MCP server over stdio (what `.mcp.json` runs) |

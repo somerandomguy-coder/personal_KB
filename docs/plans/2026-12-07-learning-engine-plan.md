@@ -1,7 +1,7 @@
 # Development Plan: From Note Vault to Learning Engine
 
 **Date:** 2026-12-07
-**Status:** Phases 0–4 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
+**Status:** Phases 0–5 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
 **Builds on:** the review of 2026-12-07 and commit `3b7f8e1` (Claude Code wiring)
 
 ---
@@ -247,7 +247,7 @@ Each phase ends with something you can use. Earlier phases don't depend on later
 | **2. History** ✅ | git log / blame for knowledge | Commit-per-tool-call with trailers, outside-edit auto-commit, `pkb_history`, `pkb_edge_history`, `pkb_restore` |
 | **3. Review loop** ✅ | Quizzes and scheduling | Probes per level, rubric grading, FSRS scheduling, `50-reviews/*.jsonl`, implicit credit, interleaved `pkb_review_session`, level-up/down rules, bridge prompts using Mechanism-line embeddings |
 | **4. Onboarding & gaps** ✅ | "Do you know X?" | Adaptive placement, calibration tracking, frontier, prerequisite and sibling gap checks, parking, on-demand map generation, optional roadmap.sh importer (private vault only) |
-| **5. Visualization** | See your tree | Concept-map dashboard, time slider, Obsidian `level/N` tags |
+| **5. Visualization** ✅ | See your tree | Concept-map dashboard, time slider, Obsidian `level/N` tags |
 | **6. Any agent, anywhere** | Remote and multi-agent | Server instructions + MCP prompts, actor tracking, streamable HTTP + auth, Docker/Caddy guide, configs for other agents |
 
 Suggested order: 0 → 1 → 3 → 2 → 4 → 5 → 6. The review loop comes before history because it's the highest-value learning feature. History is cheap once phase 1 routes all writes through tools.

@@ -186,3 +186,25 @@ async def test_concept_tools_over_mcp_protocol(server):
     result = await server.call_tool("pkb_get_concept", {"concept": "Docker"})
     assert not result.is_error
     assert result.structured_content["level"] == 2
+
+
+@pytest.mark.asyncio
+async def test_level_tags_follow_levels(server, vault: Path):
+    """Concepts carry exactly one level/N tag (Obsidian graph colours), kept in step by the tools."""
+    await server.pkb_upsert_concept(title="Kubernetes", reason="r")
+    k = ConceptGraph.load(vault).get("Kubernetes")
+    assert k.frontmatter["tags"] == ["level/0"]
+
+    (vault / CONCEPTS_DIR / "kubernetes.md").write_text(
+        (vault / CONCEPTS_DIR / "kubernetes.md").read_text(encoding="utf-8").replace(
+            "tags:\n- level/0", "tags:\n- devops\n- level/0"), encoding="utf-8")
+    await server.pkb_set_level("Kubernetes", 3, "claimed", reason="r")
+    assert ConceptGraph.load(vault).get("Kubernetes").frontmatter["tags"] == ["devops", "level/3"]
+
+    # docker.md (hand-written in the fixture) has no tag: lint says so, `pkb tags` fixes it
+    messages = [i["message"] for i in (await server.pkb_lint_vault())["issues"]]
+    assert any("level/2 missing" in m for m in messages)
+    from pkb.concepts import sync_level_tags
+    assert sync_level_tags(vault) == [f"{CONCEPTS_DIR}/docker.md"]
+    assert (vault / CONCEPTS_DIR / "docker.md").read_bytes().decode().endswith(USER_BODY)
+    assert sync_level_tags(vault) == []

@@ -311,6 +311,8 @@ class ConceptGraph:
                         issue("warning", f"{relation}: links to itself")
             if c.level_int >= 4 and not c.mechanism:
                 issue("info", "level 4+ but the Mechanism section is empty")
+            if _valid_level(c.level) and not has_level_tag(c.frontmatter.get("tags"), c.level_int):
+                issue("info", f"tag level/{c.level_int} missing or stale (Obsidian graph colours); run `pkb tags`")
 
         for key, ids in self._keys.items():
             if len(ids) > 1:
@@ -377,6 +379,35 @@ def new_concept_text(title: str, frontmatter: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+LEVEL_TAG_PREFIX = "level/"
+
+
+def _tag_list(tags: Any) -> list[str]:
+    if isinstance(tags, str):
+        tags = re.split(r"[,\s]+", tags)
+    return [str(t).strip().lstrip("#") for t in (tags or []) if str(t).strip()]
+
+
+def tags_with_level(tags: Any, level: int) -> list[str]:
+    """The note's tags with exactly one level/N tag, so Obsidian's graph can colour by level."""
+    kept = [t for t in _tag_list(tags) if not t.startswith(LEVEL_TAG_PREFIX)]
+    return kept + [f"{LEVEL_TAG_PREFIX}{level}"]
+
+
+def has_level_tag(tags: Any, level: int) -> bool:
+    return [t for t in _tag_list(tags) if t.startswith(LEVEL_TAG_PREFIX)] == [f"{LEVEL_TAG_PREFIX}{level}"]
+
+
+def sync_level_tags(vault_root: Path) -> list[str]:
+    """Fix the level/N tag on every concept whose tag is missing or stale. Returns their paths."""
+    fixed = []
+    for c in ConceptGraph.load(vault_root).concepts.values():
+        if _valid_level(c.level) and not has_level_tag(c.frontmatter.get("tags"), c.level_int):
+            update_frontmatter(vault_root / c.path, {"tags": tags_with_level(c.frontmatter.get("tags"), c.level_int)})
+            fixed.append(c.path)
+    return fixed
+
+
 def create_stub(vault_root: Path, title: str, domain: str, extra: Optional[dict[str, Any]] = None) -> str:
     """Create an empty concept note (level 0) and return its vault-relative path."""
     folder = vault_root / CONCEPTS_DIR
@@ -395,6 +426,7 @@ def create_stub(vault_root: Path, title: str, domain: str, extra: Optional[dict[
         "status": "active",
     }
     frontmatter.update(extra or {})
+    frontmatter["tags"] = tags_with_level(frontmatter.get("tags"), frontmatter["level"])
     with open(path, "x", encoding="utf-8", newline="\n") as fh:
         fh.write(new_concept_text(title, frontmatter))
     return path.relative_to(vault_root).as_posix()
@@ -406,6 +438,7 @@ def write_level(vault_root: Path, concept: "Concept", level: int, source: str, a
         "level": level,
         "level_source": source,
         "level_updated": datetime.now().date().isoformat(),
+        "tags": tags_with_level(concept.frontmatter.get("tags"), level),
     })
     append_log(
         vault_root, action,

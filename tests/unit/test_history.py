@@ -168,3 +168,21 @@ async def test_review_commits_name_inferred_concepts(server, vault: Path):
     body = git(vault, "log", "-1", "--format=%B")
     assert "Pkb-Op: review.probe" in body and "Pkb-Concept: docker" in body   # inferred to level 2
     assert "50-reviews/kubernetes.jsonl" in git(vault, "show", "--stat", "--format=", "HEAD")
+
+
+@pytest.mark.asyncio
+async def test_concept_map_at_a_past_commit(server, vault: Path):
+    from pkb.concept_view import concept_map_data, timeline
+    await server.pkb_set_level("Docker", 3, "claimed", reason="r")
+    await server.pkb_upsert_concept("Helm", reason="r", requires=["Kubernetes"])
+    stops = timeline(History(vault))
+    assert [s["subject"] for s in stops][-3:] == [
+        "pkb: create concept kubernetes (domain, requires)",
+        "pkb: set level docker 0 -> 3 (claimed)",
+        "pkb: create concept helm (requires)",
+    ]
+    then = concept_map_data(vault, History(vault), at=stops[-3]["commit"])
+    assert {n["title"]: n["level"] for n in then["nodes"]} == {"Kubernetes": 0, "Docker": 0}
+    assert then["summary"]["due_today"] is None
+    now = concept_map_data(vault, History(vault))
+    assert {n["title"]: n["level"] for n in now["nodes"]}["Docker"] == 3 and len(now["nodes"]) == 3

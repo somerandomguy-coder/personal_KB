@@ -1,13 +1,16 @@
 """Local Web Dashboard for the AI-Native Personal Knowledge Base.
 
-Provides interactive visualization of the HippoRAG associative graph,
-live sync ledger statistics, and human approval workflow for staged flashcards.
+The home page is the learner's concept map (levels, retention, what's ready to learn,
+and a time slider over the vault's git history). /flashcards holds the approval
+workflow for staged flashcards and the experimental HippoRAG graph.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import os
+import re
 from pathlib import Path
 import sqlite3
 import time
@@ -17,10 +20,11 @@ import urllib.request
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
 
+from pkb.concept_view import concept_map_data, timeline
 from pkb.config import PKBConfig
-from pkb.migration import MigrationEngine
+from pkb.dashboard_map import CONCEPT_MAP_HTML
+from pkb.history import History
 from pkb.sync_ledger import SyncLedger
 
 
@@ -44,6 +48,8 @@ def create_dashboard_app(vault_path: Path | str | None = None) -> FastAPI:
     internal_dir.mkdir(parents=True, exist_ok=True)
     projections_dir = internal_dir / "projections"
     projections_dir.mkdir(parents=True, exist_ok=True)
+
+    history = History(vault_dir)
 
     app = FastAPI(
         title="AI-Native Personal Knowledge Base Dashboard",
@@ -273,9 +279,27 @@ def create_dashboard_app(vault_path: Path | str | None = None) -> FastAPI:
     # Web UI Single Page
     # ==========================================================================
 
+    @app.get("/api/concept-map")
+    def get_concept_map(at: Optional[str] = None) -> dict[str, Any]:
+        """The learner's concept map now, or at a commit of the vault's history."""
+        if at is not None and not re.fullmatch(r"[0-9a-f]{7,40}", at):
+            raise HTTPException(status_code=400, detail="at must be a commit id")
+        return concept_map_data(vault_dir, history, at)
+
+    @app.get("/api/timeline")
+    def get_timeline() -> list[dict[str, Any]]:
+        """Commits that changed concepts, oldest first (stops for the time slider)."""
+        return timeline(history)
+
     @app.get("/", response_class=HTMLResponse)
     def index_view() -> str:
-        """Render single-page HTML dashboard with Cytoscape/SVG graph and flashcard deck."""
+        """The concept map."""
+        return (CONCEPT_MAP_HTML.replace("{{VAULT_NAME_JSON}}", json.dumps(vault_dir.name))
+                .replace("{{VAULT_NAME}}", html.escape(vault_dir.name)))
+
+    @app.get("/flashcards", response_class=HTMLResponse)
+    def flashcards_view() -> str:
+        """Staged flashcards (and the experimental HippoRAG graph)."""
         return DASHBOARD_HTML_TEMPLATE.replace("{{VAULT_PATH}}", str(vault_dir))
 
     return app

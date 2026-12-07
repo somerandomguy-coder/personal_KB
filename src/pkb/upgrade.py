@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
-from pkb.concepts import CONCEPTS_DIR, split_frontmatter, update_frontmatter
+from pkb.concepts import CONCEPTS_DIR, split_frontmatter, sync_level_tags, update_frontmatter
 from pkb.parser import VaultParser
 
 # Files the template owns: refreshed on upgrade. The learner's notes, pretests,
@@ -20,6 +20,17 @@ TEMPLATE_OWNED: tuple[str, ...] = (
     "00-index/index.md",
 )
 
+# Copied only when missing: the learner may customise them (Obsidian graph colours by level).
+SEED_IF_MISSING: tuple[str, ...] = (".obsidian/graph.json",)
+
+# The vault's .gitignore must contain these: the rebuildable index, and Obsidian's
+# per-session UI state (it changes constantly and would flood the history).
+GITIGNORE_LINES: tuple[str, ...] = (".pkb/", ".obsidian/workspace*.json", ".obsidian/cache")
+VAULT_GITIGNORE = (
+    "# pkb's search index and ledger: rebuildable from the notes\n.pkb/\n"
+    "# Obsidian's window layout and cache: change on every click\n.obsidian/workspace*.json\n.obsidian/cache\n"
+)
+
 # Before December 2026, notes lived in domain subfolders here.
 LEGACY_NOTES_DIR = "30-permanent-zettelkasten"
 
@@ -30,10 +41,11 @@ class UpgradeReport:
     created_dirs: list[str] = field(default_factory=list)
     moved: list[tuple[str, str]] = field(default_factory=list)
     left_behind: list[str] = field(default_factory=list)
+    tagged: list[str] = field(default_factory=list)
 
     @property
     def changed(self) -> bool:
-        return bool(self.updated or self.created_dirs or self.moved)
+        return bool(self.updated or self.created_dirs or self.moved or self.tagged)
 
 
 def _is_template_owned(rel: str) -> bool:
@@ -57,6 +69,12 @@ def upgrade_vault(vault: Path) -> UpgradeReport:
                     dest.write_bytes(b"")
                     report.created_dirs.append(dest.parent.relative_to(vault).as_posix())
                 continue
+            if rel in SEED_IF_MISSING:
+                if not dest.exists():
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(src.read_bytes())
+                    report.updated.append(rel)
+                continue
             if not _is_template_owned(rel):
                 continue
             new = src.read_bytes()
@@ -66,7 +84,22 @@ def upgrade_vault(vault: Path) -> UpgradeReport:
                 report.updated.append(rel)
 
     _migrate_legacy_notes(vault, report)
+    if _ensure_gitignore(vault):
+        report.updated.append(".gitignore")
+    report.tagged = sync_level_tags(vault)
     return report
+
+
+def _ensure_gitignore(vault: Path) -> bool:
+    path = vault / ".gitignore"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    missing = [line for line in GITIGNORE_LINES if line not in text.splitlines()]
+    if not missing:
+        return False
+    if text and not text.endswith("\n"):
+        text += "\n"
+    path.write_text(text + "\n".join(missing) + "\n", encoding="utf-8")
+    return True
 
 
 def _migrate_legacy_notes(vault: Path, report: UpgradeReport) -> None:

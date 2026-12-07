@@ -74,9 +74,12 @@ Your knowledge base is organized into five functional tiers following cognitive 
    - Ask your agent to "run my review" (the `review-session` skill).
    - Answer each question from memory before looking at anything. Say how sure you are.
    - Disagree with a grade? Say so: the agent overrides it.
-5. **Looking Back**:
+5. **Seeing Your Tree**:
+   - Run `pkb serve --transport sse` and open http://127.0.0.1:8787: colour = level, faded = rusty, dashed outline = ready to learn. Drag the time slider to watch your tree grow.
+   - Obsidian's graph view colours concepts by their `level/N` tag as well.
+6. **Looking Back**:
    - Every change to your map is a git commit in this vault, with who made it and why. Ask "what happened to Docker?", "who removed that link?", "what changed this week?", or "undo that".
    - Your own edits (Obsidian, an editor) are committed too, separately, the next time a tool runs.
-6. **Auditing & Flashcards**:
+7. **Auditing & Flashcards**:
    - Run `pkb_lint_vault` to find missing frontmatter and broken links.
    - Run `pkb_stage_flashcards` to draft review cards for approval in the dashboard.

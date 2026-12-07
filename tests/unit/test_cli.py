@@ -266,9 +266,25 @@ def test_dashboard_index_html_view(test_vault: Path):
     assert response.status_code == 200
     assert "text/html" in response.headers.get("content-type", "")
     html = response.text
-    assert "PKB" in html or "Personal Knowledge Base" in html
-    assert "graph" in html.lower()
-    assert "flashcard" in html.lower()
+    assert "Concept map" in html and "/api/concept-map" in html and "/api/timeline" in html
+    assert 'href="/flashcards"' in html
+
+    flashcards = client.get("/flashcards")
+    assert flashcards.status_code == 200 and "flashcard" in flashcards.text.lower()
+
+
+def test_dashboard_concept_map_api(test_vault: Path):
+    """The concept map API returns nodes with levels and refuses non-commit ids for `at`."""
+    (test_vault / "30-concepts").mkdir(exist_ok=True)
+    (test_vault / "30-concepts" / "docker.md").write_text(
+        "---\ntitle: Docker\nlevel: 2\n---\n# Docker\n", encoding="utf-8")
+    client = TestClient(create_dashboard_app(vault_path=test_vault))
+    data = client.get("/api/concept-map").json()
+    docker = next(n for n in data["nodes"] if n["id"] == "docker")
+    assert docker["level"] == 2 and docker["frontier"] is False
+    assert data["summary"]["by_level"]["remember"] == 1
+    assert client.get("/api/concept-map", params={"at": "--output=x"}).status_code == 400
+    assert client.get("/api/timeline").json() == []          # not its own git repo
 
 
 def test_resolve_vault_path_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -368,3 +384,18 @@ def test_cli_upgrade_migrates_old_layout(tmp_path: Path):
 
     again = CliRunner().invoke(cli, ["--vault", str(vault), "upgrade"])
     assert "already up to date" in again.output
+
+
+def test_cli_upgrade_seeds_obsidian_and_gitignore(tmp_path: Path):
+    """upgrade adds Obsidian's level colours once (never overwrites them) and the ignore lines."""
+    vault = tmp_path / "v"
+    (vault / ".obsidian").mkdir(parents=True)
+    (vault / "AGENTS.md").write_text("# old\n", encoding="utf-8")
+    (vault / ".gitignore").write_text(".pkb/\n", encoding="utf-8")
+    CliRunner().invoke(cli, ["--vault", str(vault), "upgrade"])
+    assert "level/3" in (vault / ".obsidian" / "graph.json").read_text(encoding="utf-8")
+    assert ".obsidian/workspace*.json" in (vault / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+    (vault / ".obsidian" / "graph.json").write_text("{}", encoding="utf-8")
+    CliRunner().invoke(cli, ["--vault", str(vault), "upgrade"])
+    assert (vault / ".obsidian" / "graph.json").read_text(encoding="utf-8") == "{}"

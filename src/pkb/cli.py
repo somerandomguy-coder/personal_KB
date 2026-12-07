@@ -202,7 +202,7 @@ def rebuild_projection(ctx: click.Context, projection_name: str) -> None:
 # Command: pkb init
 # ==============================================================================
 
-VAULT_GITIGNORE = "# pkb's search index and ledger: rebuildable from the notes\n.pkb/\n"
+from pkb.upgrade import VAULT_GITIGNORE  # noqa: E402  (shared with `pkb upgrade`)
 
 
 @cli.command("init")
@@ -306,12 +306,35 @@ def upgrade(ctx: click.Context, do_commit: bool) -> None:
         click.echo(f"moved    {old} -> {new}")
     for rel in report.left_behind:
         click.echo(f"left     {rel} (not a note; move it yourself)", err=True)
+    if report.tagged:
+        click.echo(f"tagged   {len(report.tagged)} concept(s) with level/N for Obsidian's graph")
 
     if do_commit:
         if _git_commit_all(vault_path, "Upgrade vault to the current pkb template"):
             click.echo("Committed.")
     else:
         click.echo("Review with `git diff`, then commit.")
+
+
+# ==============================================================================
+# Command: pkb tags
+# ==============================================================================
+
+@cli.command("tags")
+@click.pass_context
+def tags(ctx: click.Context) -> None:
+    """Give every concept a level/N tag matching its level (for Obsidian's graph colours).
+
+    Tools keep the tag in step; run this after editing levels by hand.
+    """
+    from pkb.concepts import sync_level_tags
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    fixed = sync_level_tags(vault_path)
+    for rel in fixed:
+        click.echo(f"tagged   {rel}")
+    click.echo(f"{len(fixed)} concept(s) updated." if fixed else "All level tags are up to date.")
 
 
 # ==============================================================================

@@ -190,6 +190,27 @@ class History:
         proc = self._run("show", f"{rev}:{path}", check=False)
         return proc.stdout if proc.returncode == 0 else None
 
+    def files_at(self, rev: str, folder: str) -> dict[str, str]:
+        """{path: text} of every file under folder at a revision, read in one batch."""
+        if not self.enabled:
+            return {}
+        listing = self._run("ls-tree", "-r", rev, "--", folder, check=False).stdout
+        blobs = [(line.split("\t", 1)[1], line.split()[2]) for line in listing.splitlines()
+                 if "\t" in line and line.split()[1] == "blob"]
+        if not blobs:
+            return {}
+        assert self.git is not None
+        proc = subprocess.run([self.git, "cat-file", "--batch"], cwd=self.vault, capture_output=True,
+                              input="\n".join(sha for _, sha in blobs).encode() + b"\n")
+        out, data, pos = {}, proc.stdout, 0
+        for path, _ in blobs:
+            header_end = data.index(b"\n", pos)
+            size = int(data[pos:header_end].split()[2])
+            start = header_end + 1
+            out[path] = data[start:start + size].decode("utf-8", errors="replace")
+            pos = start + size + 1
+        return out
+
     def file_history(self, path: str) -> list[tuple[Commit, str, Optional[str]]]:
         """[(commit, path at commit, path at parent or None if created)], newest first, following renames."""
         out = []
