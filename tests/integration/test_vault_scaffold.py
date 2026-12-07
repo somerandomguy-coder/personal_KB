@@ -130,6 +130,12 @@ def test_skills_exist_and_conform_to_spec():
             "Swain",
             "output",
         ],
+        "onboarding": [
+            "pkb_placement_next",
+            "pkb_placement_claim",
+            "pkb_map_area",
+            "pkb_frontier",
+        ],
         "review-session": [
             "pkb_review_session",
             "pkb_record_review",

@@ -100,6 +100,15 @@ A review is a **probe**: one question aimed at a concept *and a level* (section 
 - Never set a level above 1 from a claim alone when a probe is possible: probes are how levels become `verified`.
 - Nothing piles up: past the daily budget, due items simply wait. Only go further when the learner asks.
 
+### 4.4 Onboarding and gaps
+Use the `onboarding` skill when the learner starts an area, asks what to learn next, or what they're missing.
+- **Map before placing**: `pkb_map_area` lays out an area as stubs in one call. Keep `requires` honest: "can't use this without that".
+- **Place adaptively**: `pkb_placement_next` picks the question that settles the most (hubs first); `pkb_placement_claim` records the answer and infers the rest (level 3+ implies prerequisites at 2; not knowing something implies what builds on it isn't known). Inferred levels stay `inferred`.
+- **Check a sample of claims**: when a claim comes back with `check_now`, ask one probe and record it. The sample adapts to the learner's calibration.
+- **Suggest from the frontier**: `pkb_frontier` lists what they're ready to learn, goals first. Offer; never assign a path. Respect `parked`.
+- **Ask about gaps**: `pkb_find_gaps` finds a concept used without its prerequisites, one unknown part of a known area, and known parts without the big picture.
+- **roadmap.sh**: the learner may import a roadmap into their own vault (`pkb import-roadmap`). Its content is for personal use only: never copy it anywhere else.
+
 ## 5. Domain-Specific Pedagogical Enforcements
 
 ### 5.1 Programming & AI (`domain: programming-ai`)
@@ -161,6 +170,11 @@ Agents interface with the vault via the following FastMCP tools:
 16. `pkb_override_review(concept, review_id, grade, reason)`: Change the grade of a concept's latest probe; undoes and reapplies its effects.
 17. `pkb_record_bridge(concept, other, prompt, answer, grade, feedback)`: Record a bridge answer.
 18. `pkb_review_history(concept, limit)`: Past probes with grades, and the current schedule (retention, next due).
+19. `pkb_map_area(area, concepts, reason, domain, parent)`: Create an area's concept stubs and links in one call. Reuses existing concepts; rejects prerequisite cycles.
+20. `pkb_placement_next(area, max_questions)`: The next placement question, or a summary when done.
+21. `pkb_placement_claim(concept, level, area, note)`: Record a self-assessed level and what it implies; may ask for a check (`check_now`).
+22. `pkb_frontier(area, limit)`: What the learner is ready to learn, ranked.
+23. `pkb_find_gaps(area)`: Prerequisite, sibling and big-picture gaps, plus calibration.
 
 ---
 
@@ -172,3 +186,4 @@ When executing complex pedagogical operations, activate the standardized skills 
 - **`argument-map-audit`**: CAAM Golden Rule auditing for enthymemes, co-premises, and rebuttals.
 - **`language-i-plus-1`**: Paul Nation Four Strands & Swain Pushed Output with Anki-calibrated 95%–98% coverage.
 - **`review-session`**: Run today's review: probes by level, honest grading, overrides, bridges.
+- **`onboarding`**: Map an area, place the learner with adaptive "do you know X?" questions, suggest from the frontier, find gaps.

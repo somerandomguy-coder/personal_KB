@@ -9,7 +9,7 @@ from typing import Any, Callable, Optional
 from fastmcp import FastMCP
 
 from pkb import reviews
-from pkb.concepts import LEVELS, Concept, ConceptGraph, append_log, as_link, update_frontmatter
+from pkb.concepts import Concept, ConceptGraph, as_link, write_level
 from pkb.reviews import (
     BRIDGE_MINUTES,
     GRADES,
@@ -36,12 +36,7 @@ def register_review_tools(
             raise ValueError(f"grade must be one of {list(GRADES)}, got '{grade}'")
 
     def _set_level(c: Concept, level: int, source: str, action: str, reason: str) -> None:
-        update_frontmatter(vault_dir / c.path, {
-            "level": level,
-            "level_source": source,
-            "level_updated": date.today().isoformat(),
-        })
-        append_log(vault_dir, action, f"{as_link(c.title)} {c.level_int} ({c.level_source}) → {level} ({LEVELS[level]}, {source})", reason)
+        write_level(vault_dir, c, level, source, action, reason)
 
     def _apply(
         graph: ConceptGraph, store: ReviewStore, c: Concept, probe_level: int, grade: str,

@@ -139,7 +139,8 @@ class ReviewStore:
     def concept_ids(self) -> list[str]:
         if not self.folder.is_dir():
             return []
-        return sorted(p.stem for p in self.folder.glob("*.jsonl"))
+        # Files starting with "_" hold other records (e.g. _placement.jsonl), not a concept's reviews.
+        return sorted(p.stem for p in self.folder.glob("*.jsonl") if not p.stem.startswith("_"))
 
     def events(self, concept_id: str) -> list[dict[str, Any]]:
         if concept_id not in self._cache:

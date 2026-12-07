@@ -34,7 +34,7 @@ What the vault provides:
 | `AGENTS.md` | The pedagogical contract, readable by any agent |
 | `CLAUDE.md` | Imports `AGENTS.md` for Claude Code |
 | `.mcp.json` | Starts `pkb serve`; the server finds the vault through `CLAUDE_PROJECT_DIR` |
-| `.claude/skills/` | `review-session`, `bridge-concept`, `contrasting-cases`, `argument-map-audit`, `language-i-plus-1` |
+| `.claude/skills/` | `onboarding`, `review-session`, `bridge-concept`, `contrasting-cases`, `argument-map-audit`, `language-i-plus-1` |
 | `.claude/settings.json` | Enforces the access policy: no edits to `10-raw-sources/`; edits to your notes and pretests ask first; read-only `pkb` tools run without prompts |
 | `.gitignore` | Keeps `.pkb/` (the rebuildable index) out of git |
 
@@ -45,6 +45,17 @@ Each concept is one note in `30-concepts/`. The frontmatter is the map: `domain`
 Agents change the map only through the concept tools (`pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level`). Every change needs a reason and is logged in `00-index/log.md`. Before teaching, an agent calls `pkb_get_concept` to see which prerequisites you don't know yet. See section 4 of [AGENTS.md](src/pkb/vault_template/AGENTS.md).
 
 The vault is still plain Markdown, so Obsidian's graph view shows the same links.
+
+## Onboarding: "do you know X?"
+
+Ask your agent to "map out Kubernetes" or "find out what I know about deployment" (the `onboarding` skill):
+
+1. It lays out the area as empty concept stubs (`pkb_map_area`) with honest `requires` links.
+2. It asks how well you know a concept (never heard of it, heard of it, could say what it is, can use it, know why, could teach it), starting with hubs. Each answer settles others: if you can use Kubernetes, Docker is assumed known; if you've never heard of Docker, Kubernetes isn't asked. This follows Knowledge Space Theory, the theory behind ALEKS, so an area takes 10-25 questions, not one per concept.
+3. Some claims get one quick check question. How often depends on how well your claims have matched your answers so far.
+4. It ends with what you're ready to learn (`pkb_frontier`: concepts whose prerequisites you know, with your goals first) and any gaps (`pkb_find_gaps`). You choose; there's no fixed path. Park an area and it stops being suggested.
+
+To start from a [roadmap.sh](https://roadmap.sh) map instead, run `pkb import-roadmap docker` in your vault. Only topic names and how they nest are imported; the roadmap's order doesn't become prerequisites. roadmap.sh's licence allows personal use only, so the importer writes only into your vault and refuses to write into this repository.
 
 ## Reviews
 
@@ -67,6 +78,7 @@ Run inside a vault, or pass `--vault <path>`:
 | `pkb upgrade [--commit]` | Refresh a vault's agent files (AGENTS.md, skills, settings) from the current template and move notes from old layouts. Your notes' text and log are not changed |
 | `pkb status` | Show indexed notes and projections |
 | `pkb index` | Index new and changed notes |
+| `pkb import-roadmap <name or file.json> [--area] [--domain] [--commit]` | Add a roadmap.sh map to your vault as empty stubs (personal use only) |
 | `pkb lint` | Check frontmatter, broken `[[wikilinks]]` and the concept map (levels, missing concepts, prerequisite cycles) |
 | `pkb rebuild-projection <name\|all>` | Rebuild a search index from the notes |
 | `pkb serve` | MCP server over stdio (what `.mcp.json` runs) |

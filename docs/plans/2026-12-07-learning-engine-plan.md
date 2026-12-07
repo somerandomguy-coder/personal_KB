@@ -1,7 +1,7 @@
 # Development Plan: From Note Vault to Learning Engine
 
 **Date:** 2026-12-07
-**Status:** Phases 0, 1 and 3 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
+**Status:** Phases 0, 1, 3 and 4 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
 **Builds on:** the review of 2026-12-07 and commit `3b7f8e1` (Claude Code wiring)
 
 ---
@@ -194,7 +194,7 @@ Nobody reads raw logs, so the history is surfaced:
 ## 7. Where concept maps come from
 
 1. **The agent generates maps on demand (default).** "Map out Kubernetes" → stubs with `requires`/`area`/`related` links, committed with `Pkb-Actor`. This fits learning without a fixed roadmap: maps are created when your interest goes there.
-2. **roadmap.sh import (optional, personal only).** Its licence allows personal use but forbids republishing or redistributing the content. So an importer may only write into your **private** vault, and roadmap content must never be committed to this code repo. A link back to roadmap.sh on imported stubs is fine.
+2. **roadmap.sh import (optional, personal only).** Its licence allows personal use but forbids republishing or redistributing the content. So an importer may only write into your **private** vault, and roadmap content must never be committed to this code repo. A link back to roadmap.sh on imported stubs is fine. Done in phase 4: `pkb import-roadmap` reads the roadmap.sh API (`/api/v1-official-roadmap/<name>`; the GitHub repo no longer holds the graph), imports topic and subtopic names with their nesting as `area` links, never the order as `requires`, and refuses to write inside the code repo.
 3. **Your own notes** become concepts through migration (section 9, phase 1).
 
 ---
@@ -245,7 +245,7 @@ Each phase ends with something you can use. Earlier phases don't depend on later
 | **1. Concept model** ✅ | Concepts, levels, links | Concept schema (section 2), `requires`/`area`/`related`/`contrasts`, the level field, Mechanism line, lint rules, migration of existing notes (`pkb upgrade`), tools `pkb_get_concept`/`pkb_upsert_concept`/`pkb_set_level`/`pkb_concept_map` (frontmatter only), `pkb_link`/`pkb_unlink` with a required reason |
 | **2. History** | git log / blame for knowledge | Commit-per-tool-call with trailers, outside-edit auto-commit, `pkb_history`, `pkb_edge_history`, `pkb_restore` |
 | **3. Review loop** ✅ | Quizzes and scheduling | Probes per level, rubric grading, FSRS scheduling, `50-reviews/*.jsonl`, implicit credit, interleaved `pkb_review_session`, level-up/down rules, bridge prompts using Mechanism-line embeddings |
-| **4. Onboarding & gaps** | "Do you know X?" | Adaptive placement, calibration tracking, frontier, prerequisite and sibling gap checks, parking, on-demand map generation, optional roadmap.sh importer (private vault only) |
+| **4. Onboarding & gaps** ✅ | "Do you know X?" | Adaptive placement, calibration tracking, frontier, prerequisite and sibling gap checks, parking, on-demand map generation, optional roadmap.sh importer (private vault only) |
 | **5. Visualization** | See your tree | Concept-map dashboard, time slider, Obsidian `level/N` tags |
 | **6. Any agent, anywhere** | Remote and multi-agent | Server instructions + MCP prompts, actor tracking, streamable HTTP + auth, Docker/Caddy guide, configs for other agents |
 

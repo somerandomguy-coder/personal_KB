@@ -17,7 +17,12 @@
       "mcp__pkb__pkb_record_review",
       "mcp__pkb__pkb_override_review",
       "mcp__pkb__pkb_record_bridge",
-      "mcp__pkb__pkb_review_history"
+      "mcp__pkb__pkb_review_history",
+      "mcp__pkb__pkb_map_area",
+      "mcp__pkb__pkb_placement_next",
+      "mcp__pkb__pkb_placement_claim",
+      "mcp__pkb__pkb_frontier",
+      "mcp__pkb__pkb_find_gaps"
     ],
     "ask": [
       "mcp__pkb__pkb_create_scratchpad",

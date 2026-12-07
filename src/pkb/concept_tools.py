@@ -14,17 +14,14 @@ from typing import Any, Callable, Optional
 from fastmcp import FastMCP
 
 from pkb.concepts import (
-    CONCEPTS_DIR,
     LEVEL_SOURCES,
     LEVELS,
     RELATIONS,
     STATUSES,
-    Concept,
     ConceptGraph,
     append_log,
     as_link,
-    new_concept_text,
-    slugify,
+    create_stub,
     update_frontmatter,
 )
 from pkb.migration import ALLOWED_DOMAINS
@@ -46,25 +43,7 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
             raise ValueError(f"relation must be one of {list(RELATIONS)}, got '{relation}'")
 
     def _create_stub(title: str, domain: str, extra: Optional[dict[str, Any]] = None) -> str:
-        folder = vault_dir / CONCEPTS_DIR
-        folder.mkdir(parents=True, exist_ok=True)
-        stem = slugify(title)
-        path = folder / f"{stem}.md"
-        n = 2
-        while path.exists():
-            path = folder / f"{stem}-{n}.md"
-            n += 1
-        frontmatter: dict[str, Any] = {
-            "title": title,
-            "domain": domain,
-            "level": 0,
-            "level_source": "claimed",
-            "status": "active",
-        }
-        frontmatter.update(extra or {})
-        with open(path, "x", encoding="utf-8", newline="\n") as fh:
-            fh.write(new_concept_text(title, frontmatter))
-        return path.relative_to(vault_dir).as_posix()
+        return create_stub(vault_dir, title, domain, extra)
 
     def _resolve_targets(
         graph: ConceptGraph, names: list[str], create_missing: bool
@@ -156,6 +135,7 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
         contrasts: Optional[list[str]] = None,
         aliases: Optional[list[str]] = None,
         status: Optional[str] = None,
+        goal: Optional[bool] = None,
         create_missing: bool = False,
     ) -> dict[str, Any]:
         """Create a concept (as an empty stub for the learner to fill in) or update its map
@@ -174,6 +154,8 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
             contrasts: Concepts it is easily confused with.
             aliases: Other names.
             status: active or parked (parked areas are not suggested).
+            goal: true marks something the learner wants to reach; its area and prerequisites
+                rank first in pkb_frontier. false clears it.
             create_missing: Create empty stubs for linked concepts that do not exist yet.
         """
         if not reason.strip():
@@ -207,6 +189,8 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
             updates["aliases"] = list(aliases) or None
         if status is not None:
             updates["status"] = status
+        if goal is not None:
+            updates["goal"] = True if goal else None
         if domain is not None:
             updates["domain"] = domain
 

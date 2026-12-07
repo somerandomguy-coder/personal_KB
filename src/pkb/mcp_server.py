@@ -14,6 +14,7 @@ import urllib.request
 from fastmcp import FastMCP
 
 from pkb.concept_tools import register_concept_tools
+from pkb.onboarding_tools import register_onboarding_tools
 from pkb.review_tools import register_review_tools
 from pkb.config import PKBConfig
 from pkb.migration import MigrationEngine
@@ -593,7 +594,9 @@ def create_pkb_mcp_server(
     review_tools = register_review_tools(
         mcp, vault_dir, daily_minutes=config.review_daily_minutes, embed=getattr(hybrid, "_embed", None)
     )
-    for name, fn in {**register_concept_tools(mcp, vault_dir), **review_tools}.items():
+    tool_sets = {**register_concept_tools(mcp, vault_dir), **review_tools,
+                 **register_onboarding_tools(mcp, vault_dir)}
+    for name, fn in tool_sets.items():
         setattr(mcp, name, fn)
         mcp.tools[name] = fn
 

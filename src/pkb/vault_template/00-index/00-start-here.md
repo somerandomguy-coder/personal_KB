@@ -65,10 +65,15 @@ Your knowledge base is organized into five functional tiers following cognitive 
    - Ask your agent to create the concept (it makes a stub in `30-concepts/` and links it to its area and prerequisites).
    - Fill in "In my words" and "Mechanism" yourself. Short is fine; the note grows as your level rises.
    - Ask for `pkb_concept_map` to see what you know and what's next.
-3. **Daily Review** (about 15 minutes):
+3. **Starting an Area** ("map out Kubernetes", "what do I know about deployment?"):
+   - Ask your agent to run the `onboarding` skill. It maps the area as empty stubs, then asks "how well do you know X?" about the key concepts and infers the rest.
+   - Answer honestly: some claims get one quick check question, more often if your claims tend to be optimistic.
+   - At the end it offers what you're ready to learn. You pick; there's no fixed path. Park areas you've lost interest in.
+   - Optional: `pkb import-roadmap docker` adds a roadmap.sh map to your vault (personal use only).
+4. **Daily Review** (about 15 minutes):
    - Ask your agent to "run my review" (the `review-session` skill).
    - Answer each question from memory before looking at anything. Say how sure you are.
    - Disagree with a grade? Say so: the agent overrides it.
-4. **Auditing & Flashcards**:
+5. **Auditing & Flashcards**:
    - Run `pkb_lint_vault` to find missing frontmatter and broken links.
    - Run `pkb_stage_flashcards` to draft review cards for approval in the dashboard.

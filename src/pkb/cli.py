@@ -315,6 +315,51 @@ def upgrade(ctx: click.Context, do_commit: bool) -> None:
 
 
 # ==============================================================================
+# Command: pkb import-roadmap
+# ==============================================================================
+
+@cli.command("import-roadmap")
+@click.argument("source")
+@click.option("--domain", default="programming-ai", show_default=True,
+              help="Domain for the new concepts.")
+@click.option("--area", "area_title", default=None,
+              help="Area concept to put the roadmap under (default: the roadmap's title).")
+@click.option("--commit", "do_commit", is_flag=True, default=False,
+              help="Commit the result in the vault's git repository.")
+@click.pass_context
+def import_roadmap_cmd(ctx: click.Context, source: str, domain: str, area_title: str | None,
+                       do_commit: bool) -> None:
+    """Add a roadmap.sh roadmap to your concept map as empty stubs, for personal use.
+
+    SOURCE is a roadmap name (docker, backend, ...) fetched from roadmap.sh, or a
+    saved roadmap .json file. Only topic names and how they nest are imported, never
+    text, and the roadmap's order is not turned into prerequisites. roadmap.sh's
+    licence allows personal use only: keep the result in your private vault.
+    """
+    from pkb.migration import ALLOWED_DOMAINS
+    from pkb.roadmap_import import import_roadmap, load, parse
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    if domain not in ALLOWED_DOMAINS:
+        raise click.ClickException(f"--domain must be one of {sorted(ALLOWED_DOMAINS)}")
+    try:
+        roadmap = parse(load(source))
+        report = import_roadmap(vault_path, roadmap, domain=domain, area_title=area_title)
+    except (OSError, ValueError, PermissionError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    subtopics = sum(len(s) for _, s in roadmap.topics) + len(roadmap.loose)
+    click.echo(f"{roadmap.title}: {len(roadmap.topics)} topics, {subtopics} subtopics "
+               f"-> {len(report.created)} new concepts, {len(report.linked)} existing ones linked "
+               f"under [[{report.area}]].")
+    click.echo("Next: ask your agent to run placement on this area, and to add `requires` links "
+               "where one topic truly depends on another.")
+    if do_commit and _git_commit_all(vault_path, f"Import roadmap.sh {roadmap.slug} map (personal use)"):
+        click.echo("Committed.")
+
+
+# ==============================================================================
 # Command: pkb lint
 # ==============================================================================
 

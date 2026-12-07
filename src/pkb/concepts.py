@@ -267,6 +267,28 @@ class ConceptGraph:
                     stack.append(child)
         return found
 
+    def prerequisites(self, concept_id: str) -> set[str]:
+        """Everything concept_id requires, directly or indirectly."""
+        found: set[str] = set()
+        stack = [concept_id]
+        while stack:
+            for _, t in self.targets(self.concepts[stack.pop()], "requires"):
+                if t is not None and t not in found and t != concept_id:
+                    found.add(t)
+                    stack.append(t)
+        return found
+
+    def dependents(self, concept_id: str) -> set[str]:
+        """Everything that requires concept_id, directly or indirectly."""
+        found: set[str] = set()
+        stack = [concept_id]
+        while stack:
+            for s in self.sources(stack.pop(), "requires"):
+                if s not in found and s != concept_id:
+                    found.add(s)
+                    stack.append(s)
+        return found
+
     # -- validation -----------------------------------------------------------
 
     def lint(self) -> list[LintIssue]:
@@ -353,6 +375,43 @@ def new_concept_text(title: str, frontmatter: dict[str, Any]) -> str:
             lines.append(f"<!-- {hint} -->")
         lines.append("")
     return "\n".join(lines)
+
+
+def create_stub(vault_root: Path, title: str, domain: str, extra: Optional[dict[str, Any]] = None) -> str:
+    """Create an empty concept note (level 0) and return its vault-relative path."""
+    folder = vault_root / CONCEPTS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = slugify(title)
+    path = folder / f"{stem}.md"
+    n = 2
+    while path.exists():
+        path = folder / f"{stem}-{n}.md"
+        n += 1
+    frontmatter: dict[str, Any] = {
+        "title": title,
+        "domain": domain,
+        "level": 0,
+        "level_source": "claimed",
+        "status": "active",
+    }
+    frontmatter.update(extra or {})
+    with open(path, "x", encoding="utf-8", newline="\n") as fh:
+        fh.write(new_concept_text(title, frontmatter))
+    return path.relative_to(vault_root).as_posix()
+
+
+def write_level(vault_root: Path, concept: "Concept", level: int, source: str, action: str, reason: str) -> None:
+    """Set a concept's level and source in its frontmatter and log the change."""
+    update_frontmatter(vault_root / concept.path, {
+        "level": level,
+        "level_source": source,
+        "level_updated": datetime.now().date().isoformat(),
+    })
+    append_log(
+        vault_root, action,
+        f"{as_link(concept.title)} {concept.level_int} ({concept.level_source}) → {level} ({LEVELS[level]}, {source})",
+        reason,
+    )
 
 
 def append_log(vault_root: Path, action: str, detail: str, reason: str) -> None:
