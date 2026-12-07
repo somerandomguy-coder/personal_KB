@@ -7,6 +7,7 @@ from typing import Any, Optional
 import yaml
 
 from pkb.concepts import ConceptGraph
+from pkb.reviews import ReviewStore
 from pkb.models import LintIssue, ParsedDocument
 from pkb.parser import VaultParser
 from pkb.projections.base import IProjectionEngine
@@ -271,5 +272,7 @@ class MigrationEngine:
                         )
                     )
 
-        issues.extend(ConceptGraph.load(self.vault_root).lint())
+        graph = ConceptGraph.load(self.vault_root)
+        issues.extend(graph.lint())
+        issues.extend(ReviewStore(self.vault_root).lint(graph))
         return issues

@@ -26,6 +26,7 @@ Your knowledge base is organized into five functional tiers following cognitive 
 - `20-scratchpad-pretests/`: Fast unassisted hypotheses, contrasting-case pretests, and exploratory drafts.
 - `30-concepts/`: **Your concept map**: one note per concept, no subfolders. Agents keep the map (links, levels) in each note's frontmatter; the body is your own explanation. The core cognitive asset of the vault.
 - `40-syntheses-and-reviews/`: AI-generated vault linting reports, analogy audits, and staged flashcards awaiting review.
+- `50-reviews/`: Your review history, one file per concept: every question, your answer, the grade. Written by the review tools, kept in git; it is what schedules your reviews and backs your levels.
 
 ---
 
@@ -64,6 +65,10 @@ Your knowledge base is organized into five functional tiers following cognitive 
    - Ask your agent to create the concept (it makes a stub in `30-concepts/` and links it to its area and prerequisites).
    - Fill in "In my words" and "Mechanism" yourself. Short is fine; the note grows as your level rises.
    - Ask for `pkb_concept_map` to see what you know and what's next.
-3. **Auditing & Flashcards**:
+3. **Daily Review** (about 15 minutes):
+   - Ask your agent to "run my review" (the `review-session` skill).
+   - Answer each question from memory before looking at anything. Say how sure you are.
+   - Disagree with a grade? Say so: the agent overrides it.
+4. **Auditing & Flashcards**:
    - Run `pkb_lint_vault` to find missing frontmatter and broken links.
    - Run `pkb_stage_flashcards` to draft review cards for approval in the dashboard.

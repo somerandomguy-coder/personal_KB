@@ -18,6 +18,7 @@ def test_vault_structure_exists():
         vault / "20-scratchpad-pretests",
         vault / "30-concepts",
         vault / "40-syntheses-and-reviews",
+        vault / "50-reviews",
     ]
     for d in required_dirs:
         assert d.is_dir(), f"Required directory {d} does not exist"
@@ -27,6 +28,7 @@ def test_vault_structure_exists():
         vault / "20-scratchpad-pretests" / ".gitkeep",
         vault / "30-concepts" / ".gitkeep",
         vault / "40-syntheses-and-reviews" / ".gitkeep",
+        vault / "50-reviews" / ".gitkeep",
     ]
     for gk in required_gitkeeps:
         assert gk.is_file(), f"Required .gitkeep file {gk} does not exist"
@@ -127,6 +129,12 @@ def test_skills_exist_and_conform_to_spec():
             "comprehensible input",
             "Swain",
             "output",
+        ],
+        "review-session": [
+            "pkb_review_session",
+            "pkb_record_review",
+            "pkb_override_review",
+            "verbatim",
         ],
     }
 

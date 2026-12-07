@@ -22,6 +22,7 @@ dependencies = [
     "uvicorn",
     "fastapi",
     "pyyaml",
+    "fsrs>=6.3.4",
 ]
 
 [project.optional-dependencies]

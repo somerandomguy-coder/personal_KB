@@ -1,7 +1,7 @@
 # Development Plan: From Note Vault to Learning Engine
 
 **Date:** 2026-12-07
-**Status:** Phases 0 and 1 done (2026-12-07). Decisions 3–5 still open (see section 10)
+**Status:** Phases 0, 1 and 3 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
 **Builds on:** the review of 2026-12-07 and commit `3b7f8e1` (Claude Code wiring)
 
 ---
@@ -154,7 +154,7 @@ Normal spaced-repetition apps pile up due cards. Here there is:
 
 ### 5.5 Where the records live
 Review answers and FSRS state are **data you can't regenerate**, so they're canonical and live in the vault under git, not in `.pkb/`:
-`reviews/<concept-id>.jsonl` with one line per attempt: probe, your answer, grade, rating, level checked, actor, timestamp.
+`50-reviews/<concept-id>.jsonl` with one line per event: probes (question, your answer, grade, level checked, how sure you were), implicit credit, bridges and grade overrides. FSRS state isn't stored: it's replayed from these events, so an override or a new scheduler version just works.
 
 ---
 
@@ -244,7 +244,7 @@ Each phase ends with something you can use. Earlier phases don't depend on later
 | **0. Fix the base** ✅ | Correct behaviour | Bugs from the review: stale graph links after edits, pretest overwrite, due-vs-known words, system files indexed as notes. Move the vault to its own git repo, with a template in the code repo. Turn off HippoRAG by default; hybrid search is the default |
 | **1. Concept model** ✅ | Concepts, levels, links | Concept schema (section 2), `requires`/`area`/`related`/`contrasts`, the level field, Mechanism line, lint rules, migration of existing notes (`pkb upgrade`), tools `pkb_get_concept`/`pkb_upsert_concept`/`pkb_set_level`/`pkb_concept_map` (frontmatter only), `pkb_link`/`pkb_unlink` with a required reason |
 | **2. History** | git log / blame for knowledge | Commit-per-tool-call with trailers, outside-edit auto-commit, `pkb_history`, `pkb_edge_history`, `pkb_restore` |
-| **3. Review loop** | Quizzes and scheduling | Probes per level, rubric grading, FSRS scheduling, `reviews/*.jsonl`, implicit credit, interleaved `pkb_review_session`, level-up/down rules, bridge prompts using Mechanism-line embeddings |
+| **3. Review loop** ✅ | Quizzes and scheduling | Probes per level, rubric grading, FSRS scheduling, `50-reviews/*.jsonl`, implicit credit, interleaved `pkb_review_session`, level-up/down rules, bridge prompts using Mechanism-line embeddings |
 | **4. Onboarding & gaps** | "Do you know X?" | Adaptive placement, calibration tracking, frontier, prerequisite and sibling gap checks, parking, on-demand map generation, optional roadmap.sh importer (private vault only) |
 | **5. Visualization** | See your tree | Concept-map dashboard, time slider, Obsidian `level/N` tags |
 | **6. Any agent, anywhere** | Remote and multi-agent | Server instructions + MCP prompts, actor tracking, streamable HTTP + auth, Docker/Caddy guide, configs for other agents |
@@ -254,8 +254,8 @@ Suggested order: 0 → 1 → 3 → 2 → 4 → 5 → 6. The review loop comes be
 ### Open decisions
 1. ~~**Folder layout**~~ Done in phase 1: one flat `30-concepts/` folder; `domain` and `area` live in frontmatter. `pkb upgrade` moves notes from the old layout.
 2. ~~**Separate vault repo**~~ Done in phase 0: `pkb init` creates a vault repo from `src/pkb/vault_template/`.
-3. **Grading:** should an agent's grade apply immediately, or wait for your confirmation? (Recommended: apply, with one-tap override.)
-4. **Daily review cap:** 15 minutes by default?
+3. ~~**Grading**~~ Decided: the agent's grade applies immediately; `pkb_override_review` changes it.
+4. ~~**Daily review cap**~~ Decided: 15 minutes (`PKB_REVIEW_DAILY_MINUTES`); a session can go past it when you ask.
 5. **Remote first or local first:** is the VPS needed soon, or is local plus Tailscale enough for now?
 
 ---

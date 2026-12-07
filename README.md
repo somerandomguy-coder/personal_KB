@@ -34,7 +34,7 @@ What the vault provides:
 | `AGENTS.md` | The pedagogical contract, readable by any agent |
 | `CLAUDE.md` | Imports `AGENTS.md` for Claude Code |
 | `.mcp.json` | Starts `pkb serve`; the server finds the vault through `CLAUDE_PROJECT_DIR` |
-| `.claude/skills/` | `bridge-concept`, `contrasting-cases`, `argument-map-audit`, `language-i-plus-1` |
+| `.claude/skills/` | `review-session`, `bridge-concept`, `contrasting-cases`, `argument-map-audit`, `language-i-plus-1` |
 | `.claude/settings.json` | Enforces the access policy: no edits to `10-raw-sources/`; edits to your notes and pretests ask first; read-only `pkb` tools run without prompts |
 | `.gitignore` | Keeps `.pkb/` (the rebuildable index) out of git |
 
@@ -45,6 +45,17 @@ Each concept is one note in `30-concepts/`. The frontmatter is the map: `domain`
 Agents change the map only through the concept tools (`pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level`). Every change needs a reason and is logged in `00-index/log.md`. Before teaching, an agent calls `pkb_get_concept` to see which prerequisites you don't know yet. See section 4 of [AGENTS.md](src/pkb/vault_template/AGENTS.md).
 
 The vault is still plain Markdown, so Obsidian's graph view shows the same links.
+
+## Reviews
+
+Ask your agent to "run my review". `pkb_review_session` builds a queue of about 15 minutes: concepts that are due, level claims never checked, one level-up question and one bridge between distant concepts, mixed across areas. Each question is aimed at a level and answered from memory. The agent grades it (`again`, `hard`, `good`, `easy`), and the grade applies at once: [FSRS](https://github.com/open-spaced-repetition/py-fsrs) schedules the next review and your level moves up or down. If you disagree, the agent overrides the grade and its effects are undone.
+
+- Passing a harder question gives credit to the prerequisites it used, so you aren't asked about basics you just applied.
+- A miss suggests checking the prerequisites. A confident wrong answer is flagged, because those are the errors most worth correcting.
+- A verified level survives one miss; it drops a step only when the concept had gone rusty. Unverified claims drop when a probe fails.
+- Past the daily budget, due items wait. Nothing piles up.
+
+Every probe, answer and grade is kept in `50-reviews/<concept>.jsonl`, in git, because it can't be regenerated. The schedule is replayed from it.
 
 ## Commands
 
@@ -71,6 +82,7 @@ Environment variables (or a `.env` file in the working folder):
 | `PKB_EMBEDDING_MODEL` | `BAAI/bge-small-en-v1.5` | FastEmbed model for vector search |
 | `PKB_ANKICONNECT_URL` | `http://127.0.0.1:8765` | AnkiConnect, for `pkb_get_anki_words` and flashcard export |
 | `PKB_ENABLE_HIPPORAG` | off | Build the experimental HippoRAG graph and enable `associative` search |
+| `PKB_REVIEW_DAILY_MINUTES` | `15` | Daily review budget for `pkb_review_session` |
 
 If you turn on HippoRAG for a vault indexed before December 2026, run `pkb rebuild-projection hipporag` once so that edited notes stop leaving old links in the graph.
 

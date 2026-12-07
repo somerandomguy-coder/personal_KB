@@ -20,6 +20,8 @@ class PKBConfig(BaseSettings):
     ankiconnect_url: str = "http://127.0.0.1:8765"
     # Experimental HippoRAG graph projection; hybrid search is the default
     enable_hipporag: bool = False
+    # Daily review budget in minutes (pkb_review_session); a session can go past it on request
+    review_daily_minutes: float = 15.0
 
     @model_validator(mode="after")
     def _resolve_internal_dir(self) -> "PKBConfig":

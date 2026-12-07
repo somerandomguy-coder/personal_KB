@@ -12,7 +12,12 @@
       "mcp__pkb__pkb_upsert_concept",
       "mcp__pkb__pkb_link",
       "mcp__pkb__pkb_unlink",
-      "mcp__pkb__pkb_set_level"
+      "mcp__pkb__pkb_set_level",
+      "mcp__pkb__pkb_review_session",
+      "mcp__pkb__pkb_record_review",
+      "mcp__pkb__pkb_override_review",
+      "mcp__pkb__pkb_record_bridge",
+      "mcp__pkb__pkb_review_history"
     ],
     "ask": [
       "mcp__pkb__pkb_create_scratchpad",
@@ -23,7 +28,8 @@
       "Edit(/CLAUDE.md)"
     ],
     "deny": [
-      "Edit(/10-raw-sources/**)"
+      "Edit(/10-raw-sources/**)",
+      "Edit(/50-reviews/**)"
     ]
   }
 }

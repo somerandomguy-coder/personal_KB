@@ -1,0 +1,307 @@
+"""MCP tools for the review loop: sessions, recording answers, overrides, history."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+from fastmcp import FastMCP
+
+from pkb import reviews
+from pkb.concepts import LEVELS, Concept, ConceptGraph, append_log, as_link, update_frontmatter
+from pkb.reviews import (
+    BRIDGE_MINUTES,
+    GRADES,
+    IMPLICIT_CREDIT_BELOW,
+    PASSING,
+    PROBE_MINUTES,
+    EmbedFn,
+    ReviewStore,
+    build_session,
+    level_outcome,
+)
+
+
+def register_review_tools(
+    mcp: FastMCP,
+    vault_dir: Path,
+    daily_minutes: float = 15.0,
+    embed: Optional[EmbedFn] = None,
+) -> dict[str, Callable[..., Any]]:
+    """Register the review tools on mcp and return them by name."""
+
+    def _check_grade(grade: str) -> None:
+        if grade not in GRADES:
+            raise ValueError(f"grade must be one of {list(GRADES)}, got '{grade}'")
+
+    def _set_level(c: Concept, level: int, source: str, action: str, reason: str) -> None:
+        update_frontmatter(vault_dir / c.path, {
+            "level": level,
+            "level_source": source,
+            "level_updated": date.today().isoformat(),
+        })
+        append_log(vault_dir, action, f"{as_link(c.title)} {c.level_int} ({c.level_source}) → {level} ({LEVELS[level]}, {source})", reason)
+
+    def _apply(
+        graph: ConceptGraph, store: ReviewStore, c: Concept, probe_level: int, grade: str,
+        retention_before: Optional[float], probe_id: str, reason: str,
+    ) -> dict[str, Any]:
+        """Apply a probe's grade to the map: level change, implicit credit, inferred prerequisites."""
+        new_level, new_source, why = level_outcome(c.level_int, c.level_source, probe_level, grade, retention_before)
+        if (new_level, new_source) != (c.level_int, c.level_source):
+            _set_level(c, new_level, new_source, "review.level", f"{why}. {reason}")
+
+        prereqs = [graph.concepts[t] for _, t in graph.targets(c, "requires") if t]
+        implicit, inferred = [], []
+        if grade in PASSING and probe_level >= 3:
+            for p in prereqs:
+                # Using the prerequisite in a harder task counts as practising it.
+                if store.has_implicit(p.id, probe_id):
+                    implicit.append(p.title)  # credited before an override; counts again
+                    continue
+                r = store.retention(p.id)
+                if r is not None and r < IMPLICIT_CREDIT_BELOW:
+                    store.append(p.id, {
+                        "ts": reviews.now_utc().isoformat(), "kind": "implicit", "concept": p.id,
+                        "source_concept": c.id, "source_id": probe_id,
+                    })
+                    implicit.append(p.title)
+                if p.level_int < 2:
+                    inferred.append({"concept": p.id, "prior_level": p.level_int, "prior_source": p.level_source})
+                    _set_level(p, 2, "inferred", "level.infer",
+                               f"used it to pass a level-{probe_level} probe on {as_link(c.title)}")
+
+        check = []
+        if grade not in PASSING:
+            for p in prereqs:
+                r = store.retention(p.id)
+                check.append({"concept": p.title, "level": p.level_int, "level_source": p.level_source,
+                              "retention": None if r is None else round(r, 3)})
+            check.sort(key=lambda x: (x["retention"] if x["retention"] is not None else -1, x["level"]))
+
+        return {
+            "previous_level": c.level_int, "new_level": new_level, "new_source": new_source,
+            "level_change": why, "implicit_credit": implicit, "inferred": inferred,
+            "check_prerequisites": check,
+        }
+
+    # --------------------------------------------------------------------------
+
+    @mcp.tool()
+    async def pkb_review_session(minutes: Optional[float] = None) -> dict[str, Any]:
+        """Build today's review queue: due concepts ranked by forgetting and importance,
+        unchecked level claims, about one level-up probe and one bridge between distant
+        concepts, interleaved across areas. Follow how_to_run.
+
+        Args:
+            minutes: Length of this session. Default: what is left of the daily budget
+                (15 minutes). Pass a number to go past the budget when the learner wants to.
+        """
+        store = ReviewStore(vault_dir)
+        if minutes is None:
+            used = store.minutes_on(date.today())
+            minutes = max(0.0, daily_minutes - used)
+            if minutes < PROBE_MINUTES[2]:
+                return {
+                    "queue": [], "est_minutes": 0,
+                    "message": f"Today's review budget ({daily_minutes:g} min) is used up "
+                               f"({used:g} min). Nothing piles up: due items wait without penalty. "
+                               "Pass minutes to keep going if the learner wants to.",
+                }
+        return build_session(ConceptGraph.load(vault_dir), store, minutes, embed=embed)
+
+    @mcp.tool()
+    async def pkb_record_review(
+        concept: str,
+        probe_level: int,
+        probe: str,
+        answer: str,
+        grade: str,
+        feedback: str,
+        confident: Optional[bool] = None,
+        minutes: Optional[float] = None,
+    ) -> dict[str, Any]:
+        """Record the learner's answer to a probe and apply the grade: schedules the next
+        review (FSRS) and updates the level. Passing a level-3+ probe gives credit to the
+        prerequisites it used; failing lists prerequisites worth one quick check.
+
+        Args:
+            concept: Concept title, alias, or [[link]].
+            probe_level: The level the question was aimed at, 2-5.
+            probe: The question as asked.
+            answer: The learner's answer, verbatim.
+            grade: again (wrong or blank), hard (right with big gaps or help), good, easy.
+            feedback: What was missing or wrong, as told to the learner.
+            confident: Whether the learner said they were sure. A confident wrong answer is
+                flagged: those are the errors most worth correcting.
+            minutes: Time spent, if known.
+        """
+        if probe_level not in (2, 3, 4, 5) or isinstance(probe_level, bool):
+            raise ValueError("probe_level must be 2-5 (level 1 needs no probe)")
+        _check_grade(grade)
+        if not answer.strip():
+            raise ValueError("answer is required; record a blank answer as '(no answer)' with grade again")
+
+        graph = ConceptGraph.load(vault_dir)
+        c = graph.get(concept)
+        store = ReviewStore(vault_dir)
+        retention_before = store.retention(c.id)
+        event = store.append(c.id, {
+            "ts": reviews.now_utc().isoformat(), "kind": "probe", "concept": c.id,
+            "level": probe_level, "probe": probe, "answer": answer, "grade": grade,
+            "feedback": feedback, "confident": confident,
+            "minutes": minutes if minutes is not None else PROBE_MINUTES[probe_level],
+            "retention_before": None if retention_before is None else round(retention_before, 4),
+            "prior_level": c.level_int, "prior_source": c.level_source,
+        })
+        outcome = _apply(graph, store, c, probe_level, grade, retention_before, event["id"],
+                         f"probe {event['id']}: {probe[:80]}")
+        store.append(c.id, {
+            "ts": event["ts"], "kind": "outcome", "of": event["id"],
+            "new_level": outcome["new_level"], "new_source": outcome["new_source"],
+            "implicit": outcome["implicit_credit"], "inferred": outcome["inferred"],
+        })
+
+        stats = ReviewStore(vault_dir).stats(c.id)
+        result = {
+            "review_id": event["id"], "concept": c.title, "grade": grade, **outcome,
+            "next_due": stats.due.isoformat(timespec="minutes") if stats else None,
+            "retention": round(stats.retention, 3) if stats else None,
+        }
+        if confident and grade == "again":
+            result["confident_error"] = (
+                "The learner was sure and wrong. Make the correction vivid: contrast their answer "
+                "with the right one and ask them to explain the difference in their own words."
+            )
+        return result
+
+    @mcp.tool()
+    async def pkb_override_review(concept: str, review_id: str, grade: str, reason: str) -> dict[str, Any]:
+        """Change the grade of the concept's most recent probe, when the learner disagrees
+        with it. Undoes the level change the old grade made and applies the new one.
+
+        Args:
+            concept: Concept title, alias, or [[link]].
+            review_id: The review_id pkb_record_review returned.
+            grade: again, hard, good, or easy.
+            reason: Why, in the learner's words if possible.
+        """
+        _check_grade(grade)
+        if not reason.strip():
+            raise ValueError("reason is required")
+        graph = ConceptGraph.load(vault_dir)
+        c = graph.get(concept)
+        store = ReviewStore(vault_dir)
+        probes = store.probes(c.id)
+        if not probes or probes[-1]["id"] != review_id:
+            raise ValueError("Only the concept's most recent probe can be overridden")
+        probe = probes[-1]  # carries the latest outcome: new_level, new_source, inferred
+        if probe["grade"] == grade:
+            return {"changed": False, "message": f"The grade is already {grade}"}
+
+        # Undo: restore the level the probe started from, if nothing else changed it since.
+        undone = []
+        if (c.level_int, c.level_source) == (probe.get("new_level"), probe.get("new_source")):
+            if (c.level_int, c.level_source) != (probe["prior_level"], probe["prior_source"]):
+                _set_level(c, probe["prior_level"], probe["prior_source"], "review.override",
+                           f"grade of probe {review_id} changed to {grade}: {reason}")
+                undone.append(c.title)
+        for inf in probe.get("inferred") or []:
+            p = graph.concepts.get(inf["concept"])
+            if p is not None and (p.level_int, p.level_source) == (2, "inferred"):
+                _set_level(p, inf["prior_level"], inf["prior_source"], "review.override",
+                           f"inferred from probe {review_id}, whose grade changed to {grade}")
+                undone.append(p.title)
+
+        graph = ConceptGraph.load(vault_dir)
+        c = graph.get(c.id)
+        outcome = _apply(graph, store, c, probe["level"], grade, probe.get("retention_before"), review_id,
+                         f"override of probe {review_id}: {reason}")
+        store.append(c.id, {
+            "ts": reviews.now_utc().isoformat(), "kind": "override", "of": review_id,
+            "grade": grade, "reason": reason,
+            "new_level": outcome["new_level"], "new_source": outcome["new_source"],
+            "implicit": outcome["implicit_credit"], "inferred": outcome["inferred"],
+        })
+        stats = ReviewStore(vault_dir).stats(c.id)
+        return {
+            "changed": True, "review_id": review_id, "concept": c.title,
+            "old_grade": probe["grade"], "grade": grade, "undone": undone, **outcome,
+            "next_due": stats.due.isoformat(timespec="minutes") if stats else None,
+        }
+
+    @mcp.tool()
+    async def pkb_record_bridge(
+        concept: str, other: str, prompt: str, answer: str, grade: str, feedback: str
+    ) -> dict[str, Any]:
+        """Record the learner's answer to a bridge prompt (a shared mechanism between two
+        concepts). Bridges don't change levels or schedules; a good one is worth a
+        related link, which this returns as a suggestion.
+
+        Args:
+            concept: First concept.
+            other: Second concept.
+            prompt: The bridge question as asked.
+            answer: The learner's answer, verbatim.
+            grade: again, hard, good, or easy.
+            feedback: What the agent told the learner.
+        """
+        _check_grade(grade)
+        graph = ConceptGraph.load(vault_dir)
+        a, b = graph.get(concept), graph.get(other)
+        if a.id == b.id:
+            raise ValueError("A bridge needs two different concepts")
+        event = ReviewStore(vault_dir).append(a.id, {
+            "ts": reviews.now_utc().isoformat(), "kind": "bridge", "concept": a.id, "with": b.id,
+            "probe": prompt, "answer": answer, "grade": grade, "feedback": feedback,
+            "minutes": BRIDGE_MINUTES,
+        })
+        result: dict[str, Any] = {"review_id": event["id"], "concepts": [a.title, b.title], "grade": grade}
+        if grade in PASSING:
+            result["suggest"] = (
+                f"If the learner agrees, link them: pkb_link('{a.title}', 'related', '{b.title}', "
+                "reason=<the shared mechanism in their words>). They may want to add the analogy "
+                "to 'Where I've used it' or 'Open questions' in their own words."
+            )
+        return result
+
+    @mcp.tool()
+    async def pkb_review_history(concept: str, limit: int = 20) -> dict[str, Any]:
+        """Past probes and bridges for a concept (latest first), with grades after overrides,
+        and its current schedule: retention, stability, next due date.
+
+        Args:
+            concept: Concept title, alias, or [[link]].
+            limit: Maximum number of entries.
+        """
+        graph = ConceptGraph.load(vault_dir)
+        c = graph.get(concept)
+        store = ReviewStore(vault_dir)
+        entries = [
+            {k: p.get(k) for k in ("id", "ts", "level", "probe", "answer", "grade", "feedback",
+                                   "confident", "prior_level", "new_level", "overridden")}
+            for p in store.probes(c.id)
+        ]
+        entries += [
+            {"id": e["id"], "ts": e["ts"], "bridge_with": e.get("with"), "probe": e.get("probe"),
+             "answer": e.get("answer"), "grade": e.get("grade"), "feedback": e.get("feedback")}
+            for e in store.events(c.id) if e["kind"] == "bridge"
+        ]
+        # Latest first; events with the same timestamp keep their file order (reversed).
+        order = {id(e): i for i, e in enumerate(entries)}
+        entries.sort(key=lambda e: (e["ts"], order[id(e)]), reverse=True)
+        stats = store.stats(c.id)
+        return {
+            **c.summary(),
+            "schedule": stats.as_dict() if stats else None,
+            "history": entries[: max(1, limit)],
+        }
+
+    return {
+        "pkb_review_session": pkb_review_session,
+        "pkb_record_review": pkb_record_review,
+        "pkb_override_review": pkb_override_review,
+        "pkb_record_bridge": pkb_record_bridge,
+        "pkb_review_history": pkb_review_history,
+    }

@@ -28,6 +28,7 @@ from pkb.concepts import (
     update_frontmatter,
 )
 from pkb.migration import ALLOWED_DOMAINS
+from pkb.reviews import ReviewStore
 
 
 def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[..., Any]]:
@@ -140,6 +141,7 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
             "contains": _link_view(graph, graph.sources(c.id, "area")),
             "related_from": _link_view(graph, graph.sources(c.id, "related")),
             "prerequisites_not_yet_known": missing_prereqs,
+            "review": (lambda s: s.as_dict() if s else None)(ReviewStore(vault_dir).stats(c.id)),
             "levels": LEVELS,
         }
 
@@ -372,8 +374,14 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
                     if target not in inside:
                         external.add(target)
 
-        nodes = [{**graph.concepts[i].summary(), "external": False} for i in sorted(inside)]
-        nodes += [{**graph.concepts[i].summary(), "external": True} for i in sorted(external)]
+        store = ReviewStore(vault_dir)
+
+        def node(i: str, is_external: bool) -> dict[str, Any]:
+            r = store.retention(i)
+            return {**graph.concepts[i].summary(), "external": is_external,
+                    "retention": None if r is None else round(r, 3)}
+
+        nodes = [node(i, False) for i in sorted(inside)] + [node(i, True) for i in sorted(external)]
         by_level = {name: 0 for name in LEVELS.values()}
         for i in inside:
             by_level[LEVELS[graph.concepts[i].level_int]] += 1

@@ -89,6 +89,17 @@ status: active                    # active | parked
 - **Parked** concepts and areas (`status: parked`) are ones the learner isn't pursuing now. Don't suggest them.
 - Every map change needs a `reason`. Changes are logged in `00-index/log.md`.
 
+### 4.3 Reviews
+A review is a **probe**: one question aimed at a concept *and a level* (section 4.1), answered from memory. Retrieval is the practice; re-reading is not.
+
+1. Start with `pkb_review_session()`. It returns a short queue within the learner's daily budget (15 minutes): concepts due for review, level claims never checked, about one level-up probe, and one bridge between distant concepts. Follow its `how_to_run`.
+2. Write each probe yourself from the item's `probe_guide`. Show nothing first: no note, no hints. Ask how sure they are before grading.
+3. Grade honestly: `again` (wrong or blank), `hard` (right with big gaps or help), `good`, `easy`. Record it with `pkb_record_review`, the answer verbatim. The grade applies immediately: it schedules the next review (FSRS) and moves the level up or down. If the learner disagrees, use `pkb_override_review`.
+4. Act on the result: a `confident_error` deserves a vivid correction; `check_prerequisites` lists what to probe next after a miss; if the answer shows the note is wrong or thin, ask the learner to fix it in their own words.
+5. For a bridge item, ask how the two concepts share a mechanism and where the analogy breaks; record it with `pkb_record_bridge`. If it holds, offer to link them (`related`).
+- Never set a level above 1 from a claim alone when a probe is possible: probes are how levels become `verified`.
+- Nothing piles up: past the daily budget, due items simply wait. Only go further when the learner asks.
+
 ## 5. Domain-Specific Pedagogical Enforcements
 
 ### 5.1 Programming & AI (`domain: programming-ai`)
@@ -124,6 +135,7 @@ Agents must respect the following read/write boundaries across the vault topolog
 | `20-scratchpad-pretests/` | Human | Allow | Ask | Pretest hypotheses and exploratory scratchpads |
 | `30-concepts/` | Human (body) / Agent (frontmatter) | Allow | Concept tools only | Body: learner only; agents may append critique via `pkb_append_critique`. Frontmatter: `pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level` |
 | `40-syntheses-and-reviews/` | AI Agent | Allow | Allow | Linting reports, analogy audits, staged flashcards |
+| `50-reviews/` | System (via tools) | Allow | Review tools only | One JSON Lines file per concept: every probe, answer, grade and override. Canonical, can't be regenerated, kept in git. Never hand-edit |
 | `.pkb/` | System | Allow | Auto | System internals: SQLite ledger and rebuildable search indexes |
 
 ---
@@ -144,6 +156,11 @@ Agents interface with the vault via the following FastMCP tools:
 11. `pkb_upsert_concept(title, reason, domain, area, requires, related, contrasts, aliases, status, create_missing)`: Create a concept stub or update its map metadata. Lists replace that field.
 12. `pkb_link(source, relation, target, reason, create_missing)` / `pkb_unlink(source, relation, target, reason)`: Add or remove one link (`requires`, `area`, `related`, `contrasts`). Prerequisite cycles are rejected.
 13. `pkb_set_level(concept, level, source, reason)`: Record the learner's level (section 4.1).
+14. `pkb_review_session(minutes)`: Today's review queue (section 4.3). `minutes` defaults to what is left of the daily budget.
+15. `pkb_record_review(concept, probe_level, probe, answer, grade, feedback, confident, minutes)`: Record an answer; schedules the next review, updates the level, credits prerequisites.
+16. `pkb_override_review(concept, review_id, grade, reason)`: Change the grade of a concept's latest probe; undoes and reapplies its effects.
+17. `pkb_record_bridge(concept, other, prompt, answer, grade, feedback)`: Record a bridge answer.
+18. `pkb_review_history(concept, limit)`: Past probes with grades, and the current schedule (retention, next due).
 
 ---
 
@@ -154,3 +171,4 @@ When executing complex pedagogical operations, activate the standardized skills 
 - **`contrasting-cases`**: Schwartz & Bransford minimal variation case pairs for Phase 1 pretesting.
 - **`argument-map-audit`**: CAAM Golden Rule auditing for enthymemes, co-premises, and rebuttals.
 - **`language-i-plus-1`**: Paul Nation Four Strands & Swain Pushed Output with Anki-calibrated 95%–98% coverage.
+- **`review-session`**: Run today's review: probes by level, honest grading, overrides, bridges.

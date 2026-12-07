@@ -14,6 +14,7 @@ import urllib.request
 from fastmcp import FastMCP
 
 from pkb.concept_tools import register_concept_tools
+from pkb.review_tools import register_review_tools
 from pkb.config import PKBConfig
 from pkb.migration import MigrationEngine
 from pkb.models import QueryRequest, QueryResponse
@@ -589,7 +590,10 @@ def create_pkb_mcp_server(
     }
 
     # Concept map tools (frontmatter-only writes)
-    for name, fn in register_concept_tools(mcp, vault_dir).items():
+    review_tools = register_review_tools(
+        mcp, vault_dir, daily_minutes=config.review_daily_minutes, embed=getattr(hybrid, "_embed", None)
+    )
+    for name, fn in {**register_concept_tools(mcp, vault_dir), **review_tools}.items():
         setattr(mcp, name, fn)
         mcp.tools[name] = fn
 
