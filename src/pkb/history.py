@@ -23,6 +23,7 @@ otherwise every call here is a no-op (a vault is never committed into a parent r
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 import re
 import shutil
 import subprocess
@@ -80,15 +81,24 @@ def _parse_trailers(body: str) -> dict[str, list[str]]:
     return out
 
 
+# Who is calling the tool right now: set per call by the MCP server (the auth token's
+# name over HTTP, the client's name over stdio). Unset means the History's default actor.
+current_actor: ContextVar[Optional[str]] = ContextVar("pkb_current_actor", default=None)
+
+
 class History:
     """Git operations for one vault. Disabled (all no-ops) when it isn't its own repo."""
 
     def __init__(self, vault: Path, actor: str = "agent", enabled: bool = True):
         self.vault = vault.resolve()
-        self.actor = actor
+        self.default_actor = actor
         self.git = shutil.which("git")
         self.enabled = bool(enabled and self.git and self._is_own_repo())
         self._identity: Optional[tuple[str, ...]] = None
+
+    @property
+    def actor(self) -> str:
+        return current_actor.get() or self.default_actor
 
     # -- plumbing ----------------------------------------------------------------
 

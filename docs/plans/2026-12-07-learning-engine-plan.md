@@ -1,7 +1,7 @@
 # Development Plan: From Note Vault to Learning Engine
 
 **Date:** 2026-12-07
-**Status:** Phases 0–5 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
+**Status:** Phases 0–6 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
 **Builds on:** the review of 2026-12-07 and commit `3b7f8e1` (Claude Code wiring)
 
 ---
@@ -226,7 +226,7 @@ Fixes:
 - ship config snippets for Codex, Gemini CLI and Cursor next to the Claude Code `.mcp.json`.
 
 ### 9.2 Hosting on a VPS
-Possible, not built yet. Needed:
+Built in phase 6 (guide: `docs/remote.md`); OAuth for web connectors is not. What it needed:
 1. **Real HTTP transport.** `pkb serve --transport sse` currently starts the dashboard, not an MCP endpoint. Add FastMCP's streamable HTTP transport.
 2. **Auth.** A bearer token per agent works for CLI agents. The claude.ai and ChatGPT web connectors expect OAuth (verify before building). Validate Host/Origin headers: FastMCP's HTTP transport without that was open to DNS rebinding (CVE-2025-66416).
 3. **Vault sync.** The vault repo lives on the server. Your laptop syncs with git (Obsidian Git plugin or `git pull`). Agents write only frontmatter and tutor notes, which keeps merge conflicts with your writing rare.
@@ -248,7 +248,7 @@ Each phase ends with something you can use. Earlier phases don't depend on later
 | **3. Review loop** ✅ | Quizzes and scheduling | Probes per level, rubric grading, FSRS scheduling, `50-reviews/*.jsonl`, implicit credit, interleaved `pkb_review_session`, level-up/down rules, bridge prompts using Mechanism-line embeddings |
 | **4. Onboarding & gaps** ✅ | "Do you know X?" | Adaptive placement, calibration tracking, frontier, prerequisite and sibling gap checks, parking, on-demand map generation, optional roadmap.sh importer (private vault only) |
 | **5. Visualization** ✅ | See your tree | Concept-map dashboard, time slider, Obsidian `level/N` tags |
-| **6. Any agent, anywhere** | Remote and multi-agent | Server instructions + MCP prompts, actor tracking, streamable HTTP + auth, Docker/Caddy guide, configs for other agents |
+| **6. Any agent, anywhere** ✅ | Remote and multi-agent | Server instructions + MCP prompts, actor tracking, streamable HTTP + auth, Docker/Caddy guide, configs for other agents |
 
 Suggested order: 0 → 1 → 3 → 2 → 4 → 5 → 6. The review loop comes before history because it's the highest-value learning feature. History is cheap once phase 1 routes all writes through tools.
 
@@ -257,7 +257,7 @@ Suggested order: 0 → 1 → 3 → 2 → 4 → 5 → 6. The review loop comes be
 2. ~~**Separate vault repo**~~ Done in phase 0: `pkb init` creates a vault repo from `src/pkb/vault_template/`.
 3. ~~**Grading**~~ Decided: the agent's grade applies immediately; `pkb_override_review` changes it.
 4. ~~**Daily review cap**~~ Decided: 15 minutes (`PKB_REVIEW_DAILY_MINUTES`); a session can go past it when you ask.
-5. **Remote first or local first:** is the VPS needed soon, or is local plus Tailscale enough for now?
+5. **Remote first or local first:** is the VPS needed soon, or is local plus Tailscale enough for now? Both are now supported (`docs/remote.md`); which one to run, and where the vault's private git remote lives, is yours to choose.
 
 ---
 

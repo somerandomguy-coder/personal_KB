@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 
 from fastmcp import FastMCP
+from fastmcp.tools import Tool
 
 from pkb.concept_tools import register_concept_tools
 from pkb.history import History
@@ -26,7 +27,33 @@ from pkb.projections.base import IProjectionEngine
 from pkb.projections.registry import build_projections
 from pkb.sync_ledger import SyncLedger
 from pkb.concepts import CONCEPTS_DIR
+from pkb.remote import ActorMiddleware
 from pkb.vault import is_note_file, iter_note_files
+
+
+# Sent to every client at connect: the vault's contract in brief, for agents that
+# never read AGENTS.md (Cursor, Gemini CLI, Codex, a remote agent).
+SERVER_INSTRUCTIONS = """This server is a learner's personal knowledge base. Its purpose is that the learner
+understands, not that notes get written. The full contract is AGENTS.md in the vault.
+
+Rules:
+1. Never write the body of a concept note. The learner explains every concept in their
+   own words; drafting the explanation is the learning. Tools change frontmatter only.
+2. No lecture before prediction. Before explaining something new, give two contrasting
+   cases and ask for the learner's own prediction (pkb_create_scratchpad records it).
+3. Help in tiers: a hint at the governing principle, then a strategy, then where the
+   learner's reasoning breaks. Never jump to a full answer or full code.
+4. Before teaching a concept, call pkb_get_concept and check its unknown prerequisites.
+5. Every map change (pkb_upsert_concept, pkb_link, pkb_unlink, pkb_set_level) needs a
+   reason a person will understand later: each change is one git commit naming you.
+6. Levels go up through probes, not claims: one question answered from memory, graded
+   honestly with pkb_record_review.
+7. Don't suggest parked concepts. Offer next steps from pkb_frontier; never assign a path.
+8. Never edit 10-raw-sources/ or 50-reviews/ files directly.
+
+Prompts: learn (a new concept), review (today's session), onboard (start an area),
+bridge (connect two distant concepts).
+"""
 
 
 class AwaitableList(list):
@@ -68,17 +95,13 @@ class PKBFastMCP(FastMCP):
 
     def list_tools(self, *args: Any, **kwargs: Any) -> Any:
         """Return registered tools as an AwaitableList for sync iteration and async await."""
-        tools = [
-            c
-            for c in self._local_provider._components.values()
-            if hasattr(c, "name")
-        ]
+        tools = [c for c in self._local_provider._components.values() if isinstance(c, Tool)]
         return AwaitableList(tools)
 
     def get_tool(self, name: str, *args: Any, **kwargs: Any) -> Any:
         """Retrieve registered tool by name with dual sync attribute access and awaitable support."""
         for c in self._local_provider._components.values():
-            if getattr(c, "name", None) == name:
+            if isinstance(c, Tool) and c.name == name:
                 return AwaitableObject(c)
         raise KeyError(f"Tool not found: {name}")
 
@@ -112,6 +135,7 @@ def create_pkb_mcp_server(
     vault_path: Path | None = None,
     mock_projections: bool = False,
     server_name: str = "pkb-server",
+    auth: Any = None,
 ) -> PKBFastMCP:
     """Initialize FastMCP server exposing Socratic cognitive tools for Claude Code, Antigravity, and local LLMs.
 
@@ -119,6 +143,7 @@ def create_pkb_mcp_server(
         vault_path: Path to the root Obsidian Markdown vault directory.
         mock_projections: Whether to use fast deterministic mock embeddings for testing.
         server_name: Name of the FastMCP server instance.
+        auth: Optional FastMCP auth provider (bearer tokens for the HTTP transport).
 
     Returns:
         Configured PKBFastMCP server instance with all cognitive tools registered.
@@ -156,7 +181,9 @@ def create_pkb_mcp_server(
     )
 
     # 4. Instantiate FastMCP Server
-    mcp = PKBFastMCP(name=server_name)
+    # Each tool call is credited to its caller in the history (token name or client name).
+    mcp = PKBFastMCP(name=server_name, instructions=SERVER_INSTRUCTIONS, auth=auth,
+                     middleware=[ActorMiddleware(use_client_name=config.actor == "agent")])
 
     _initialized = False
 
@@ -614,4 +641,61 @@ def create_pkb_mcp_server(
         setattr(mcp, name, fn)
         mcp.tools[name] = fn
 
+    register_prompts(mcp)
     return mcp
+
+
+def register_prompts(mcp: FastMCP) -> None:
+    """Slash-command style starting points, for agents without the vault's skills."""
+
+    @mcp.prompt(name="learn", description="Learn a new concept: pretest first, then tiered help.")
+    def learn(concept: str) -> str:
+        return (
+            f"I want to learn {concept}.\n\n"
+            f"1. Call pkb_get_concept('{concept}'). If it doesn't exist, offer to add it as a stub "
+            "with pkb_upsert_concept (create_missing=true) and a reason. If prerequisites_not_yet_known "
+            "is not empty, check each with one quick question first, and offer (don't force) to cover a gap.\n"
+            "2. Search my notes (pkb_search, pkb_bridge_concept) for something I already know that works "
+            "the same way.\n"
+            "3. Before explaining anything, give me two contrasting cases that differ in one way and ask me "
+            "to predict what happens and why. Record my prediction with pkb_create_scratchpad.\n"
+            "4. Then help only in tiers: the governing principle, then a strategy, then where my reasoning "
+            "breaks. No full answers or code until I've tried each tier.\n"
+            "5. At the end, ask me to write the note's 'In my words' and 'Mechanism' myself. Don't write them. "
+            "If my understanding moved, record the level with pkb_set_level and a reason."
+        )
+
+    @mcp.prompt(name="review", description="Run today's review session within the daily budget.")
+    def review(minutes: str = "") -> str:
+        budget = f"pkb_review_session(minutes={minutes})" if minutes.strip() else "pkb_review_session()"
+        return (
+            f"Run my review session. Call {budget} and follow its how_to_run.\n"
+            "For each item: write one probe from its probe_guide, show me nothing first, ask how sure I am, "
+            "then grade honestly (again, hard, good, easy) with pkb_record_review and my answer verbatim. "
+            "If I disagree with a grade, use pkb_override_review. For a bridge item, ask how the two concepts "
+            "share a mechanism and where the analogy breaks, then pkb_record_bridge. Stop at the budget "
+            "unless I ask for more."
+        )
+
+    @mcp.prompt(name="onboard", description="Start an area: map it, place me adaptively, suggest a frontier.")
+    def onboard(area: str) -> str:
+        return (
+            f"I'm starting on {area}.\n"
+            "1. If the area isn't mapped, lay it out with pkb_map_area as stubs; keep `requires` honest "
+            "(can't use this without that). Show me the map and let me correct it.\n"
+            "2. Place me: loop pkb_placement_next, ask its question, record my answer with "
+            "pkb_placement_claim. When a claim returns check_now, ask one probe and record it with "
+            "pkb_record_review.\n"
+            "3. Finish with pkb_frontier (what I'm ready for, goals first) and pkb_find_gaps. Offer options; "
+            "don't assign a path."
+        )
+
+    @mcp.prompt(name="bridge", description="Connect a concept to something distant that works the same way.")
+    def bridge(concept: str = "") -> str:
+        start = (f"Start from {concept}: find a distant concept in my notes with pkb_bridge_concept."
+                 if concept.strip() else "Pick a bridge from pkb_review_session (its bridge item).")
+        return (
+            f"{start}\nAsk me how the two share a mechanism and where the analogy breaks. Don't answer "
+            "for me. Record what I said with pkb_record_bridge; if it holds, offer to link them as "
+            "`related` with pkb_link and a reason."
+        )

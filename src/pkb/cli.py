@@ -418,41 +418,158 @@ def lint(ctx: click.Context) -> None:
 @cli.command("serve")
 @click.option(
     "--transport",
-    type=click.Choice(["stdio", "sse"], case_sensitive=False),
+    type=click.Choice(["stdio", "http", "sse"], case_sensitive=False),
     default="stdio",
-    help="Server transport mode: stdio (FastMCP) or sse (FastAPI dashboard + SSE).",
+    help="stdio: an agent starts the server itself. http: Streamable HTTP for remote agents, "
+         "bearer tokens required (pkb token add). sse: the local web dashboard.",
 )
 @click.option(
     "--port",
     type=int,
-    default=8787,
-    help="Port for the local web dashboard (default: 8787; AnkiConnect uses 8765).",
+    default=None,
+    help="Port (default: 8787 for the dashboard, 8788 for http; AnkiConnect uses 8765).",
+)
+@click.option(
+    "--host",
+    default="127.0.0.1",
+    show_default=True,
+    help="Interface to bind (http). Use 0.0.0.0 only inside a container or behind a proxy.",
+)
+@click.option(
+    "--allowed-host",
+    "allowed_hosts",
+    multiple=True,
+    envvar="PKB_ALLOWED_HOSTS",
+    help="Host name clients use to reach the server, e.g. kb.example.com (http; repeatable; "
+         "env PKB_ALLOWED_HOSTS, space separated). Requests for any other Host are refused.",
 )
 @click.pass_context
-def serve(ctx: click.Context, transport: str, port: int) -> None:
-    """Start FastMCP server (stdio) or local web dashboard + SSE on specified port."""
+def serve(ctx: click.Context, transport: str, port: Optional[int], host: str,
+          allowed_hosts: tuple[str, ...]) -> None:
+    """Start the MCP server (stdio or http) or the local web dashboard."""
     vault_path: Path = ctx.obj["vault"]
     mock: bool = ctx.obj.get("mock", False)
 
     # Resolving to the wrong folder (e.g. a home directory) would index every
     # Markdown file under it, so only serve folders that are recognisably vaults.
     _require_vault(vault_path)
+    mock = mock or (os.environ.get("PKB_MOCK_PROJECTIONS") == "1")
 
     if transport.lower() == "stdio":
         from pkb.mcp_server import create_pkb_mcp_server
 
-        server = create_pkb_mcp_server(
-            vault_path=vault_path,
-            mock_projections=mock or (os.environ.get("PKB_MOCK_PROJECTIONS") == "1"),
-        )
+        server = create_pkb_mcp_server(vault_path=vault_path, mock_projections=mock)
         server.run(transport="stdio")
+    elif transport.lower() == "http":
+        import uvicorn
+        from pkb.remote import TokenStore, create_http_app
+
+        store = TokenStore(PKBConfig(vault_path=vault_path).internal_dir)
+        if not store.list():
+            raise click.ClickException(
+                "No access tokens yet: every HTTP request needs one. Create one per agent with "
+                "`pkb token add <name>`, then start the server again."
+            )
+        port = port or 8788
+        app = create_http_app(vault_path, list(allowed_hosts), mock=mock)
+        names = ", ".join(t["name"] for t in store.list())
+        click.echo(f"Serving MCP over HTTP at http://{host}:{port}/mcp (tokens: {names})")
+        if allowed_hosts:
+            click.echo(f"Accepting Host: {', '.join(allowed_hosts)} (and localhost)")
+        uvicorn.run(app, host=host, port=port, proxy_headers=True)
     else:
+        port = port or 8787
         import uvicorn
         from pkb.dashboard import create_dashboard_app
 
         app = create_dashboard_app(vault_path=vault_path)
         click.echo(f"Starting PKB Dashboard & SSE server at http://127.0.0.1:{port}")
         uvicorn.run(app, host="127.0.0.1", port=port)
+
+
+# ==============================================================================
+# Commands: pkb token, pkb agent-config
+# ==============================================================================
+
+@cli.group("token")
+def token_group() -> None:
+    """Access tokens for `pkb serve --transport http`, one per agent or device."""
+
+
+def _token_store(ctx: click.Context):
+    from pkb.remote import TokenStore
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    return TokenStore(PKBConfig(vault_path=vault_path).internal_dir)
+
+
+@token_group.command("add")
+@click.argument("name")
+@click.pass_context
+def token_add(ctx: click.Context, name: str) -> None:
+    """Create a token. NAME is who the vault's history credits, e.g. cursor-laptop."""
+    try:
+        token = _token_store(ctx.find_root()).add(name)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Token for '{name}' (shown once; only its hash is kept):\n\n  {token}\n")
+    click.echo("Give it to the agent as the header  Authorization: Bearer <token>")
+
+
+@token_group.command("list")
+@click.pass_context
+def token_list(ctx: click.Context) -> None:
+    """List token names (tokens themselves cannot be shown again)."""
+    tokens = _token_store(ctx.find_root()).list()
+    if not tokens:
+        click.echo("No tokens. Create one with `pkb token add <name>`.")
+    for t in tokens:
+        click.echo(f"{t['name']:<30} created {t['created']}")
+
+
+@token_group.command("revoke")
+@click.argument("name")
+@click.pass_context
+def token_revoke(ctx: click.Context, name: str) -> None:
+    """Revoke a token at once, even while the server runs."""
+    if not _token_store(ctx.find_root()).revoke(name):
+        raise click.ClickException(f"No token named '{name}'.")
+    click.echo(f"Revoked '{name}'.")
+
+
+@cli.command("agent-config")
+@click.argument("agent", type=click.Choice(["claude-code", "cursor", "gemini", "codex"]))
+@click.option("--url", default=None, help="A running `pkb serve --transport http`, e.g. https://kb.example.com/mcp.")
+@click.option("--actor", default=None, help="Name for the history (local servers). Default: the agent's name.")
+@click.option("--write", "do_write", is_flag=True,
+              help="Write the project file for cursor/gemini/claude-code in the current folder "
+                   "(refuses to overwrite one that exists).")
+@click.pass_context
+def agent_config_cmd(ctx: click.Context, agent: str, url: Optional[str], actor: Optional[str],
+                     do_write: bool) -> None:
+    """Print the MCP config that connects AGENT to this vault."""
+    from pkb.remote import AGENT_FILES, agent_config
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    text = agent_config(agent, vault_path, actor=actor, url=url)
+    target = AGENT_FILES[agent]
+    if not do_write:
+        click.echo(f"# {target}\n{text}", nl=False)
+        if url and agent == "gemini":
+            click.echo("# Gemini doesn't expand variables in headers: paste the token in place.")
+        elif url:
+            click.echo("# Set PKB_TOKEN in the agent's environment to a token from `pkb token add`.")
+        return
+    if target.startswith("~"):
+        raise click.ClickException(f"{agent} keeps MCP servers in {target}: add the lines above by hand.")
+    dest = Path.cwd() / target
+    if dest.exists():
+        raise click.ClickException(f"{dest} exists: merge the printed entry into it by hand.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(text, encoding="utf-8")
+    click.echo(f"Wrote {dest}")
 
 
 # Alias main to cli for pyproject entrypoint compatibility

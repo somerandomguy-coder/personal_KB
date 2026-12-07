@@ -1473,7 +1473,7 @@ requires-dist = [
     { name = "click" },
     { name = "fastapi" },
     { name = "fastembed" },
-    { name = "fastmcp" },
+    { name = "fastmcp", specifier = ">=4.1.6,<5" },
     { name = "fsrs", specifier = ">=6.3.4" },
     { name = "numpy" },
     { name = "pydantic", specifier = ">=2.0" },

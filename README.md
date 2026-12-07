@@ -103,6 +103,12 @@ Edits you make elsewhere (Obsidian, an editor) are committed separately as `outs
 
 Plain `git log` works too: `git log --grep "Pkb-Concept: docker"`. History is recorded only when the vault is the top level of its own repository (`pkb init` sets that up); set `PKB_GIT_HISTORY=0` to turn it off.
 
+## Other agents and remote access
+
+Cursor, Gemini CLI, Codex and any other MCP client can use the vault. `pkb agent-config <agent>` prints the config. The server itself tells every agent the teaching rules when it connects, and offers four prompts: `learn`, `review`, `onboard` and `bridge`.
+
+To reach the vault from other devices, run `pkb serve --transport http` with a token per agent (`pkb token add <name>`): at home over Tailscale, or on a VPS with the included Docker image and Caddy for HTTPS. See [docs/remote.md](docs/remote.md).
+
 ## Reviews
 
 Ask your agent to "run my review". `pkb_review_session` builds a queue of about 15 minutes: concepts that are due, level claims never checked, one level-up question and one bridge between distant concepts, mixed across areas. Each question is aimed at a level and answered from memory. The agent grades it (`again`, `hard`, `good`, `easy`), and the grade applies at once: [FSRS](https://github.com/open-spaced-repetition/py-fsrs) schedules the next review and your level moves up or down. If you disagree, the agent overrides the grade and its effects are undone.
@@ -129,7 +135,10 @@ Run inside a vault, or pass `--vault <path>`:
 | `pkb lint` | Check frontmatter, broken `[[wikilinks]]` and the concept map (levels, missing concepts, prerequisite cycles) |
 | `pkb rebuild-projection <name\|all>` | Rebuild a search index from the notes |
 | `pkb serve` | MCP server over stdio (what `.mcp.json` runs) |
+| `pkb serve --transport http [--host] [--port] [--allowed-host]` | MCP over Streamable HTTP at `/mcp` (port 8788) for remote agents; every request needs a token |
 | `pkb serve --transport sse` | Local dashboard at http://127.0.0.1:8787 |
+| `pkb token add <name>` / `list` / `revoke <name>` | Access tokens for the HTTP server, one per agent or device |
+| `pkb agent-config <claude-code\|cursor\|gemini\|codex> [--url] [--write]` | Print (or write) the MCP config that connects an agent to this vault |
 
 ## Configuration
 
@@ -142,8 +151,9 @@ Environment variables (or a `.env` file in the working folder):
 | `PKB_ANKICONNECT_URL` | `http://127.0.0.1:8765` | AnkiConnect, for `pkb_get_anki_words` and flashcard export |
 | `PKB_ENABLE_HIPPORAG` | off | Build the experimental HippoRAG graph and enable `associative` search |
 | `PKB_REVIEW_DAILY_MINUTES` | `15` | Daily review budget for `pkb_review_session` |
-| `PKB_ACTOR` | `agent` | Who history credits for tool changes; the vault's `.mcp.json` sets `claude-code` |
+| `PKB_ACTOR` | `agent` | Who history credits for tool changes; the vault's `.mcp.json` sets `claude-code`. Over HTTP the token's name wins; if unset, the client's own name is used |
 | `PKB_GIT_HISTORY` | on | One git commit per tool change |
+| `PKB_ALLOWED_HOSTS` | (none) | Host names the HTTP server answers to besides localhost, space separated (same as `--allowed-host`) |
 
 If you turn on HippoRAG for a vault indexed before December 2026, run `pkb rebuild-projection hipporag` once so that edited notes stop leaving old links in the graph.
 

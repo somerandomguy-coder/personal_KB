@@ -1,0 +1,35 @@
+# pkb behind Caddy (automatic HTTPS). Run from this folder:
+#   PKB_DOMAIN=kb.example.com PKB_VAULT=/srv/learning-vault docker compose up -d
+# The vault must be a git repository owned by uid 1000 (chown -R 1000 /srv/learning-vault).
+services:
+  pkb:
+    build: ..
+    restart: unless-stopped
+    environment:
+      PKB_ALLOWED_HOSTS: ${PKB_DOMAIN:?set PKB_DOMAIN}
+    volumes:
+      - ${PKB_VAULT:?set PKB_VAULT}:/vault
+      - fastembed:/cache
+    expose:
+      - "8788"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      PKB_DOMAIN: ${PKB_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - pkb
+
+volumes:
+  fastembed:
+  caddy_data:
+  caddy_config:

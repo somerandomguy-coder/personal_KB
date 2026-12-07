@@ -12,7 +12,7 @@ authors = [
     { name = "AI Pair Programming Team" }
 ]
 dependencies = [
-    "fastmcp",
+    "fastmcp>=4.1.6,<5",
     "pydantic>=2.0",
     "pydantic-settings",
     "fastembed",

@@ -1,0 +1,14 @@
+# HTTPS for pkb. Caddy gets and renews the certificate for {$PKB_DOMAIN}.
+{$PKB_DOMAIN} {
+	# Only the MCP endpoint and the health check; the local dashboard is not published.
+	@pkb path /mcp /mcp/* /health
+	handle @pkb {
+		reverse_proxy pkb:8788 {
+			# Streamable HTTP streams responses: don't buffer them.
+			flush_interval -1
+		}
+	}
+	handle {
+		respond 404
+	}
+}
