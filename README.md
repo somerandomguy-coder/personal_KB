@@ -57,6 +57,33 @@ Ask your agent to "map out Kubernetes" or "find out what I know about deployment
 
 To start from a [roadmap.sh](https://roadmap.sh) map instead, run `pkb import-roadmap docker` in your vault. Only topic names and how they nest are imported; the roadmap's order doesn't become prerequisites. roadmap.sh's licence allows personal use only, so the importer writes only into your vault and refuses to write into this repository.
 
+## History
+
+The vault is its own git repository, and every change made through a pkb tool is one commit:
+
+```
+pkb: remove edge kubernetes -requires-> docker
+
+Reason: Kubernetes can run containerd directly; Docker is not a hard prerequisite.
+
+Pkb-Actor: claude-code
+Pkb-Op: edge.remove
+Pkb-Concept: kubernetes
+Pkb-Concept: docker
+Pkb-Edge: kubernetes requires docker
+```
+
+Edits you make elsewhere (Obsidian, an editor) are committed separately as `outside.edit` the next time a tool runs or the server starts, so each tool commit holds only that tool's change. Ask your agent:
+
+| Question | Tool |
+|---|---|
+| What happened to Docker? How did my understanding grow? | `pkb_history` (`levels_only=true`) |
+| Was Kubernetes ever linked to Docker? Who removed it and why? | `pkb_edge_history` |
+| Undo that | `pkb_restore`: a new commit that reverses one change; nothing is erased |
+| What changed this week? | `pkb_changes` |
+
+Plain `git log` works too: `git log --grep "Pkb-Concept: docker"`. History is recorded only when the vault is the top level of its own repository (`pkb init` sets that up); set `PKB_GIT_HISTORY=0` to turn it off.
+
 ## Reviews
 
 Ask your agent to "run my review". `pkb_review_session` builds a queue of about 15 minutes: concepts that are due, level claims never checked, one level-up question and one bridge between distant concepts, mixed across areas. Each question is aimed at a level and answered from memory. The agent grades it (`again`, `hard`, `good`, `easy`), and the grade applies at once: [FSRS](https://github.com/open-spaced-repetition/py-fsrs) schedules the next review and your level moves up or down. If you disagree, the agent overrides the grade and its effects are undone.
@@ -95,6 +122,8 @@ Environment variables (or a `.env` file in the working folder):
 | `PKB_ANKICONNECT_URL` | `http://127.0.0.1:8765` | AnkiConnect, for `pkb_get_anki_words` and flashcard export |
 | `PKB_ENABLE_HIPPORAG` | off | Build the experimental HippoRAG graph and enable `associative` search |
 | `PKB_REVIEW_DAILY_MINUTES` | `15` | Daily review budget for `pkb_review_session` |
+| `PKB_ACTOR` | `agent` | Who history credits for tool changes; the vault's `.mcp.json` sets `claude-code` |
+| `PKB_GIT_HISTORY` | on | One git commit per tool change |
 
 If you turn on HippoRAG for a vault indexed before December 2026, run `pkb rebuild-projection hipporag` once so that edited notes stop leaving old links in the graph.
 

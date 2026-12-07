@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 
 from pkb import reviews
 from pkb.concepts import Concept, ConceptGraph, as_link, write_level
+from pkb.history import History
 from pkb.reviews import (
     BRIDGE_MINUTES,
     GRADES,
@@ -28,8 +29,14 @@ def register_review_tools(
     vault_dir: Path,
     daily_minutes: float = 15.0,
     embed: Optional[EmbedFn] = None,
+    history: Optional[History] = None,
 ) -> dict[str, Callable[..., Any]]:
     """Register the review tools on mcp and return them by name."""
+    hist = history or History(vault_dir, enabled=False)
+
+    def _touched(graph: ConceptGraph, c: Concept, outcome: dict[str, Any]) -> list[str]:
+        ids = [c.id, *(i["concept"] for i in outcome["inferred"])]
+        return ids + [graph.resolve(t) or t for t in outcome["implicit_credit"]]
 
     def _check_grade(grade: str) -> None:
         if grade not in GRADES:
@@ -138,6 +145,7 @@ def register_review_tools(
         if not answer.strip():
             raise ValueError("answer is required; record a blank answer as '(no answer)' with grade again")
 
+        hist.begin()
         graph = ConceptGraph.load(vault_dir)
         c = graph.get(concept)
         store = ReviewStore(vault_dir)
@@ -158,6 +166,8 @@ def register_review_tools(
             "implicit": outcome["implicit_credit"], "inferred": outcome["inferred"],
         })
 
+        hist.commit("review.probe", f"review {c.id} at level {probe_level}: {grade}",
+                    f"{outcome['level_change']}; probe {event['id']}", _touched(graph, c, outcome))
         stats = ReviewStore(vault_dir).stats(c.id)
         result = {
             "review_id": event["id"], "concept": c.title, "grade": grade, **outcome,
@@ -185,6 +195,7 @@ def register_review_tools(
         _check_grade(grade)
         if not reason.strip():
             raise ValueError("reason is required")
+        hist.begin()
         graph = ConceptGraph.load(vault_dir)
         c = graph.get(concept)
         store = ReviewStore(vault_dir)
@@ -219,6 +230,8 @@ def register_review_tools(
             "new_level": outcome["new_level"], "new_source": outcome["new_source"],
             "implicit": outcome["implicit_credit"], "inferred": outcome["inferred"],
         })
+        hist.commit("review.override", f"change grade of {c.id} probe {review_id} to {grade}", reason,
+                    _touched(graph, c, outcome) + [graph.resolve(t) or t for t in undone])
         stats = ReviewStore(vault_dir).stats(c.id)
         return {
             "changed": True, "review_id": review_id, "concept": c.title,
@@ -247,11 +260,13 @@ def register_review_tools(
         a, b = graph.get(concept), graph.get(other)
         if a.id == b.id:
             raise ValueError("A bridge needs two different concepts")
+        hist.begin()
         event = ReviewStore(vault_dir).append(a.id, {
             "ts": reviews.now_utc().isoformat(), "kind": "bridge", "concept": a.id, "with": b.id,
             "probe": prompt, "answer": answer, "grade": grade, "feedback": feedback,
             "minutes": BRIDGE_MINUTES,
         })
+        hist.commit("review.bridge", f"bridge {a.id} <-> {b.id}: {grade}", prompt[:120], [a.id, b.id])
         result: dict[str, Any] = {"review_id": event["id"], "concepts": [a.title, b.title], "grade": grade}
         if grade in PASSING:
             result["suggest"] = (

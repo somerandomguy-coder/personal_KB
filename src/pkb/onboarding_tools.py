@@ -17,6 +17,7 @@ from pkb.concepts import (
     update_frontmatter,
     write_level,
 )
+from pkb.history import History
 from pkb.migration import ALLOWED_DOMAINS
 from pkb.onboarding import (
     LEVEL_CHOICES,
@@ -66,8 +67,11 @@ def _find_cycle(edges: dict[str, set[str]]) -> Optional[list[str]]:
     return None
 
 
-def register_onboarding_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[..., Any]]:
+def register_onboarding_tools(
+    mcp: FastMCP, vault_dir: Path, history: Optional[History] = None
+) -> dict[str, Callable[..., Any]]:
     """Register the onboarding tools on mcp and return them by name."""
+    hist = history or History(vault_dir, enabled=False)
 
     @mcp.tool()
     async def pkb_map_area(
@@ -137,6 +141,7 @@ def register_onboarding_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callab
             names = [graph.concepts[k].title if k in graph.concepts else titles.get(k, k) for k in cycle]
             raise ValueError("These requires links form a cycle: " + " → ".join(names))
 
+        hist.begin()
         created: list[str] = []
         ids: dict[str, str] = {k: k for k in graph.concepts}  # key -> concept id
 
@@ -190,6 +195,9 @@ def register_onboarding_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callab
             f"{len(created)} created, {len(updated)} updated",
             reason,
         )
+        touched = [ids[k] for k in ids if k not in graph.concepts] + [g.resolve(t) or t for t in updated]
+        hist.commit("map.area", f"map area {area_id}: {len(created)} created, {len(updated)} updated",
+                    reason, [area_id, *touched])
         lint = [i.message for i in ConceptGraph.load(vault_dir).lint() if i.severity != "info"]
         return {"area": g.concepts[area_id].title, "created": created, "updated": updated,
                 "prerequisite_stubs_outside_area": outside, "lint": lint}
@@ -262,6 +270,7 @@ def register_onboarding_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callab
 
         ids = scope(graph, area_id) | {c.id} | graph.prerequisites(c.id) | graph.dependents(c.id)
         implied = implied_by_claim(graph, c.id, level, ids)
+        hist.begin()
         write_level(vault_dir, c, level, "claimed", "placement.claim",
                     f"self-assessed: {LEVEL_CHOICES[level]}" + (f"; {note}" if note else ""))
         inferred: dict[str, list[str]] = {}
@@ -278,6 +287,8 @@ def register_onboarding_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callab
         verify = level >= 2 and log.claims_since_check() + 1 >= calib["check_every"]
         log.append({"ts": stamp(), "area": area_id, "concept": c.id, "level": level, "verify": verify})
 
+        hist.commit("placement.claim", f"placement: {c.id} claimed at level {level}",
+                    note or LEVEL_CHOICES[level], [c.id, *(m for members in implied.values() for m in sorted(members))])
         result: dict[str, Any] = {"concept": c.title, "changed": True, "level": level,
                                   "level_name": LEVELS[level], "inferred": inferred}
         if verify:

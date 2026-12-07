@@ -2,7 +2,10 @@
   "mcpServers": {
     "pkb": {
       "command": "pkb",
-      "args": ["serve"]
+      "args": ["serve"],
+      "env": {
+        "PKB_ACTOR": "claude-code"
+      }
     }
   }
 }

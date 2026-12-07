@@ -7,7 +7,6 @@ never modified here. Every change is recorded in 00-index/log.md with a reason.
 
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -22,14 +21,20 @@ from pkb.concepts import (
     append_log,
     as_link,
     create_stub,
+    link_target,
+    write_level,
     update_frontmatter,
 )
 from pkb.migration import ALLOWED_DOMAINS
+from pkb.history import History
 from pkb.reviews import ReviewStore
 
 
-def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[..., Any]]:
+def register_concept_tools(
+    mcp: FastMCP, vault_dir: Path, history: Optional[History] = None
+) -> dict[str, Callable[..., Any]]:
     """Register the concept tools on mcp and return them by name."""
+    hist = history or History(vault_dir, enabled=False)
 
     def _graph() -> ConceptGraph:
         return ConceptGraph.load(vault_dir)
@@ -194,6 +199,7 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
         if domain is not None:
             updates["domain"] = domain
 
+        hist.begin()
         created_stubs = [_create_stub(t, effective_domain) for t in to_create if t.lower() != title.strip().lower()]
 
         if existing_id is None:
@@ -215,6 +221,9 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
             reason,
         )
         c = _graph().get(path.rsplit("/", 1)[-1].removesuffix(".md"))
+        stub_ids = [p.rsplit("/", 1)[-1].removesuffix(".md") for p in created_stubs]
+        hist.commit("concept.create" if created else "concept.update",
+                    f"{'create' if created else 'update'} concept {c.id} ({changed})", reason, [c.id, *stub_ids])
         return {"created": created, "concept": c.summary(), "created_stubs": created_stubs}
 
     @mcp.tool()
@@ -237,6 +246,7 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
         _check_relation(relation)
         if not reason.strip():
             raise ValueError("reason is required")
+        hist.begin()
         graph = _graph()
         src = graph.get(source)
         target_id = graph.resolve(target)
@@ -262,6 +272,8 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
         target_title = graph.concepts[target_id].title
         update_frontmatter(vault_dir / src.path, {relation: current + [as_link(target_title)]})
         append_log(vault_dir, f"link.add.{relation}", f"{as_link(src.title)} → {as_link(target_title)}", reason)
+        hist.commit("edge.add", f"add edge {src.id} -{relation}-> {target_id}", reason,
+                    [src.id, target_id], edges=[(src.id, relation, target_id)])
         return {"changed": True, "source": src.title, "relation": relation, "target": target_title}
 
     @mcp.tool()
@@ -289,8 +301,12 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
                 kept.append(as_link(raw))
         if not removed:
             raise LookupError(f"{src.title} has no {relation} link to '{target}'")
+        hist.begin()
         update_frontmatter(vault_dir / src.path, {relation: kept or None})
         append_log(vault_dir, f"link.remove.{relation}", f"{as_link(src.title)} ✕ {as_link(removed[0])}", reason)
+        gone = target_id or link_target(removed[0]).lower()
+        hist.commit("edge.remove", f"remove edge {src.id} -{relation}-> {gone}", reason,
+                    [src.id, gone], edges=[(src.id, relation, gone)])
         return {"changed": True, "source": src.title, "relation": relation, "removed": removed}
 
     @mcp.tool()
@@ -316,17 +332,9 @@ def register_concept_tools(mcp: FastMCP, vault_dir: Path) -> dict[str, Callable[
             raise ValueError("reason is required")
         graph = _graph()
         c = graph.get(concept)
-        update_frontmatter(vault_dir / c.path, {
-            "level": level,
-            "level_source": source,
-            "level_updated": date.today().isoformat(),
-        })
-        append_log(
-            vault_dir,
-            "level.set",
-            f"{as_link(c.title)} {c.level_int} → {level} ({LEVELS[level]}, {source})",
-            reason,
-        )
+        hist.begin()
+        write_level(vault_dir, c, level, source, "level.set", reason)
+        hist.commit("level.set", f"set level {c.id} {c.level_int} -> {level} ({source})", reason, [c.id])
         return {"concept": c.title, "previous_level": c.level_int, "level": level,
                 "level_name": LEVELS[level], "source": source}
 

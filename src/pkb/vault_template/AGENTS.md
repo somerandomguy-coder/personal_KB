@@ -109,6 +109,13 @@ Use the `onboarding` skill when the learner starts an area, asks what to learn n
 - **Ask about gaps**: `pkb_find_gaps` finds a concept used without its prerequisites, one unknown part of a known area, and known parts without the big picture.
 - **roadmap.sh**: the learner may import a roadmap into their own vault (`pkb import-roadmap`). Its content is for personal use only: never copy it anywhere else.
 
+### 4.5 History: the tree as a repository
+The vault is its own git repository. Every change made through a pkb tool is one commit naming the agent (`Pkb-Actor`), the operation, the concepts touched and your `reason`; edits made outside the tools are committed separately as `outside.edit`. So write reasons a person will understand later.
+- "What happened to Docker?" → `pkb_history("Docker")`; "how did my understanding grow?" → `levels_only=true`.
+- "Who removed Kubernetes → Docker, and why?" → `pkb_edge_history("Kubernetes", "Docker")`.
+- "Undo that" → `pkb_restore(commit, reason)`: a new commit that reverses one change; nothing is erased. Confirm with the learner first.
+- "What changed this week?" → `pkb_changes(days=7)`.
+
 ## 5. Domain-Specific Pedagogical Enforcements
 
 ### 5.1 Programming & AI (`domain: programming-ai`)
@@ -175,6 +182,10 @@ Agents interface with the vault via the following FastMCP tools:
 21. `pkb_placement_claim(concept, level, area, note)`: Record a self-assessed level and what it implies; may ask for a check (`check_now`).
 22. `pkb_frontier(area, limit)`: What the learner is ready to learn, ranked.
 23. `pkb_find_gaps(area)`: Prerequisite, sibling and big-picture gaps, plus calibration.
+24. `pkb_history(concept, since, limit, levels_only)`: What happened to a concept: who, what changed (level, links, the learner's text) and why.
+25. `pkb_edge_history(a, b)`: Every time a link between two concepts was added or removed.
+26. `pkb_restore(commit, reason)`: Undo one change with a new commit. Ask the learner first.
+27. `pkb_changes(days)`: Digest of recent changes: new concepts, level moves, links, edits, reviews.
 
 ---
 

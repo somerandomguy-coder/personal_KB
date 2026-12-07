@@ -22,11 +22,15 @@
       "mcp__pkb__pkb_placement_next",
       "mcp__pkb__pkb_placement_claim",
       "mcp__pkb__pkb_frontier",
-      "mcp__pkb__pkb_find_gaps"
+      "mcp__pkb__pkb_find_gaps",
+      "mcp__pkb__pkb_history",
+      "mcp__pkb__pkb_edge_history",
+      "mcp__pkb__pkb_changes"
     ],
     "ask": [
       "mcp__pkb__pkb_create_scratchpad",
       "mcp__pkb__pkb_append_critique",
+      "mcp__pkb__pkb_restore",
       "Edit(/30-concepts/**)",
       "Edit(/20-scratchpad-pretests/**)",
       "Edit(/AGENTS.md)",

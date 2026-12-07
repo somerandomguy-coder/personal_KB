@@ -14,6 +14,8 @@ import urllib.request
 from fastmcp import FastMCP
 
 from pkb.concept_tools import register_concept_tools
+from pkb.history import History
+from pkb.history_tools import register_history_tools
 from pkb.onboarding_tools import register_onboarding_tools
 from pkb.review_tools import register_review_tools
 from pkb.config import PKBConfig
@@ -23,6 +25,7 @@ from pkb.parser import VaultParser
 from pkb.projections.base import IProjectionEngine
 from pkb.projections.registry import build_projections
 from pkb.sync_ledger import SyncLedger
+from pkb.concepts import CONCEPTS_DIR
 from pkb.vault import is_note_file, iter_note_files
 
 
@@ -129,6 +132,10 @@ def create_pkb_mcp_server(
 
     internal_dir = (config.internal_dir or (vault_dir / ".pkb")).resolve()
     internal_dir.mkdir(parents=True, exist_ok=True)
+
+    # Git history: one commit per tool change; edits made elsewhere are committed first.
+    history = History(vault_dir, actor=config.actor, enabled=config.git_history)
+    history.begin()
     projections_dir = internal_dir / "projections"
     projections_dir.mkdir(parents=True, exist_ok=True)
 
@@ -415,9 +422,11 @@ def create_pkb_mcp_server(
             "<!-- Record your 3-5 sentence unassisted prediction before AI explanation -->\n"
         )
 
+        history.begin()
         with open(file_path, "x", encoding="utf-8") as fh:
             fh.write(content)
         rel_path = f"20-scratchpad-pretests/{filename}"
+        history.commit("scratchpad.create", f"create pretest {filename}", hypothesis[:200])
         return rel_path
 
     # --------------------------------------------------------------------------
@@ -439,9 +448,12 @@ def create_pkb_mcp_server(
         """
         target_path = _resolve_note(note_path)
 
+        history.begin()
         original = target_path.read_text(encoding="utf-8")
         updated = VaultParser.append_critique(original, critique)
         target_path.write_text(updated, encoding="utf-8")
+        concept = [target_path.stem] if target_path.parent.name == CONCEPTS_DIR else []
+        history.commit("critique.append", f"append critique to {target_path.name}", critique[:200], concept)
 
         return f"Critique successfully appended to {target_path.name}"
 
@@ -592,10 +604,12 @@ def create_pkb_mcp_server(
 
     # Concept map tools (frontmatter-only writes)
     review_tools = register_review_tools(
-        mcp, vault_dir, daily_minutes=config.review_daily_minutes, embed=getattr(hybrid, "_embed", None)
+        mcp, vault_dir, daily_minutes=config.review_daily_minutes,
+        embed=getattr(hybrid, "_embed", None), history=history,
     )
-    tool_sets = {**register_concept_tools(mcp, vault_dir), **review_tools,
-                 **register_onboarding_tools(mcp, vault_dir)}
+    tool_sets = {**register_concept_tools(mcp, vault_dir, history), **review_tools,
+                 **register_onboarding_tools(mcp, vault_dir, history),
+                 **register_history_tools(mcp, vault_dir, history)}
     for name, fn in tool_sets.items():
         setattr(mcp, name, fn)
         mcp.tools[name] = fn

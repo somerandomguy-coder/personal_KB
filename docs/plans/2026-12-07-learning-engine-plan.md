@@ -1,7 +1,7 @@
 # Development Plan: From Note Vault to Learning Engine
 
 **Date:** 2026-12-07
-**Status:** Phases 0, 1, 3 and 4 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
+**Status:** Phases 0–4 done (2026-12-07). Decisions 3 and 4 settled; 5 still open (see section 10)
 **Builds on:** the review of 2026-12-07 and commit `3b7f8e1` (Claude Code wiring)
 
 ---
@@ -180,9 +180,10 @@ Review answers and FSRS state are **data you can't regenerate**, so they're cano
 | Tool | Backed by | Answers |
 |---|---|---|
 | `pkb_history(concept, since?)` | `git log --grep "Pkb-Concept: <id>"` plus `git log -G` for outside edits | "What happened to Docker?" |
-| `pkb_edge_history(a, b)` | `git log -S` on the `requires`/`related` lines | "Was Kubernetes ever linked to Docker? Who removed it and why?" |
-| `pkb_level_history(concept)` | `reviews/*.jsonl` | "How did my understanding of X grow?" |
-| `pkb_restore(commit)` | `git revert` | Undo an agent's change |
+| `pkb_edge_history(a, b)` | the commits that touched either concept file, comparing parsed frontmatter links before and after (a plain `git log -S` would also match `[[links]]` in the body) | "Was Kubernetes ever linked to Docker? Who removed it and why?" |
+| `pkb_history(concept, levels_only=true)` | level changes in the commits, plus `50-reviews/*.jsonl` | "How did my understanding of X grow?" |
+| `pkb_restore(commit)` | `git revert`, keeping `log.md` append-only | Undo an agent's change |
+| `pkb_changes(days)` | frontmatter diffs of recent commits | "What changed this week?" (the digest in 6.3) |
 
 ### 6.3 Making it worth looking at
 Nobody reads raw logs, so the history is surfaced:
@@ -243,7 +244,7 @@ Each phase ends with something you can use. Earlier phases don't depend on later
 |---|---|---|
 | **0. Fix the base** ✅ | Correct behaviour | Bugs from the review: stale graph links after edits, pretest overwrite, due-vs-known words, system files indexed as notes. Move the vault to its own git repo, with a template in the code repo. Turn off HippoRAG by default; hybrid search is the default |
 | **1. Concept model** ✅ | Concepts, levels, links | Concept schema (section 2), `requires`/`area`/`related`/`contrasts`, the level field, Mechanism line, lint rules, migration of existing notes (`pkb upgrade`), tools `pkb_get_concept`/`pkb_upsert_concept`/`pkb_set_level`/`pkb_concept_map` (frontmatter only), `pkb_link`/`pkb_unlink` with a required reason |
-| **2. History** | git log / blame for knowledge | Commit-per-tool-call with trailers, outside-edit auto-commit, `pkb_history`, `pkb_edge_history`, `pkb_restore` |
+| **2. History** ✅ | git log / blame for knowledge | Commit-per-tool-call with trailers, outside-edit auto-commit, `pkb_history`, `pkb_edge_history`, `pkb_restore` |
 | **3. Review loop** ✅ | Quizzes and scheduling | Probes per level, rubric grading, FSRS scheduling, `50-reviews/*.jsonl`, implicit credit, interleaved `pkb_review_session`, level-up/down rules, bridge prompts using Mechanism-line embeddings |
 | **4. Onboarding & gaps** ✅ | "Do you know X?" | Adaptive placement, calibration tracking, frontier, prerequisite and sibling gap checks, parking, on-demand map generation, optional roadmap.sh importer (private vault only) |
 | **5. Visualization** | See your tree | Concept-map dashboard, time slider, Obsidian `level/N` tags |

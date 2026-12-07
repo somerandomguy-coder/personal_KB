@@ -22,6 +22,10 @@ class PKBConfig(BaseSettings):
     enable_hipporag: bool = False
     # Daily review budget in minutes (pkb_review_session); a session can go past it on request
     review_daily_minutes: float = 15.0
+    # Who the vault's git history credits for tool changes (Pkb-Actor trailer), e.g. claude-code
+    actor: str = "agent"
+    # One git commit per tool change, when the vault is its own git repository
+    git_history: bool = True
 
     @model_validator(mode="after")
     def _resolve_internal_dir(self) -> "PKBConfig":
