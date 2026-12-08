@@ -247,3 +247,96 @@ def test_upgrade_adds_language_folders_and_graph_colours(vault: Path):
     graph.write_text(json.dumps(merged), encoding="utf-8")
     upgrade_vault(vault)
     assert json.loads(graph.read_text(encoding="utf-8"))["search"] == "tag:#k8s"
+
+
+# -- language reviews (L2) --------------------------------------------------------------
+
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+from pkb.concepts import update_frontmatter  # noqa: E402
+from pkb.language_reviews import (  # noqa: E402
+    BLANK,
+    NEW_PER_DAY,
+    LanguageReviewStore,
+    build_language_session,
+    confusions,
+    record,
+)
+
+
+@pytest.mark.asyncio
+async def test_review_session_includes_language_cloze_from_own_sentences(server, vault: Path):
+    await server.pkb_capture("我想买两个包子。", "Breakfast Dialogue", collect=["包子"])
+    await server.pkb_capture("我想买面包。", "Bakery", collect=["面包"])
+    session = await server.pkb_review_session()
+    lang = session["language"]["queue"]
+    assert {q["item"] for q in lang} == {"包子", "面包"}
+    baozi = next(q for q in lang if q["item"] == "包子")
+    assert baozi["probe"] == "cloze" and BLANK * 2 in baozi["prompt"] and "包子" not in baozi["prompt"]
+    assert baozi["answer"] == "包子" and baozi["sentence"]["source"] == "Breakfast Dialogue"
+    assert "steamed stuffed bun" in baozi["prompt"]  # the meaning is the hint
+
+
+@pytest.mark.asyncio
+async def test_recording_moves_status_and_spots_confusions(server, vault: Path):
+    await server.pkb_capture("我想买两个包子。", "Breakfast Dialogue", collect=["包子"])
+    await server.pkb_collect(["面包"])
+    r = await server.pkb_record_language_review("包子", "cloze", "Fill the gap", "包子", "good")
+    assert r["previous_status"] == "new" and r["status"] == "learning" and r["next_due"]
+    assert fm(vault / LANG_DIR / "包子.md")["status"] == "learning"
+    assert (vault / "50-reviews" / "zh" / "包子.jsonl").exists()
+    assert "pkb: review 包子: good" in git(vault, "log", "--format=%s")
+
+    r = await server.pkb_record_language_review("包子", "cloze", "Fill the gap", "面包", "again")
+    assert r["confused_with"] == {"item": "面包", "times": 1, "suggest_link": False}
+    r = await server.pkb_record_language_review("包子", "cloze", "Fill the gap", "面包", "again")
+    assert r["confused_with"]["suggest_link"] is True
+    assert confusions(vault) == [("包子", "面包", 2)]
+    assert (await server.pkb_lookup("包子"))["review"]["reviews"] == 3
+
+
+def test_new_items_are_limited_and_theme_first(vault: Path):
+    from pkb.cedict import load_dictionary
+    from pkb.language import create_item
+
+    d = load_dictionary(vault / ".pkb")
+    for text in ["我", "想", "买", "两", "个", "吃"]:
+        create_item(vault, text, d, source="Later Source")
+    for text in ["包子", "面包"]:
+        item = create_item(vault, text, d, source="First Source")
+        update_frontmatter(vault / item.path, {"added": "2026-01-01"})
+    queue = build_language_session(vault, 100)["queue"]
+    assert len(queue) == NEW_PER_DAY
+    assert [q["item"] for q in queue[:2]] == ["包子", "面包"]  # the older source first
+
+    for q in queue:
+        record(vault, q["item"], q["probe"], q["prompt"], q["answer"], "good")
+    assert all(q["reason"] == "due for review" for q in build_language_session(vault, 100)["queue"])
+
+
+def test_status_becomes_known_and_falls_back_on_a_miss(vault: Path):
+    from pkb.cedict import load_dictionary
+    from pkb.language import create_item
+
+    create_item(vault, "包子", load_dictionary(vault / ".pkb"))
+    store = LanguageReviewStore(vault)
+    t = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    statuses = []
+    for _ in range(6):
+        stats = store.stats("包子", t)
+        t = stats.due if stats else t
+        statuses.append(record(vault, "包子", "meaning", "?", "bāozi", "good", store=store, now=t)["status"])
+    assert statuses[0] == "learning" and statuses[-1] == "known"
+    r = record(vault, "包子", "meaning", "?", "", "again", store=store, now=t + timedelta(days=200))
+    assert r["status"] == "learning"
+
+
+@pytest.mark.asyncio
+async def test_budget_is_shared_and_used_up(server, vault: Path):
+    await server.pkb_capture("我想买两个包子。", "Breakfast Dialogue", collect=["包子"])
+    for _ in range(30):
+        await server.pkb_record_language_review("包子", "cloze", "?", "包子", "good", minutes=0.5)
+    session = await server.pkb_review_session()
+    assert session["queue"] == [] and "used up" in session["message"]
+    session = await server.pkb_review_session(minutes=5)  # the learner asked for more
+    assert "language" in session

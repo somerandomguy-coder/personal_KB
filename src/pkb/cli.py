@@ -533,6 +533,36 @@ def lookup_cmd(ctx: click.Context, query: str) -> None:
     click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
 
 
+@cli.command("wrapup")
+@click.option("--since", default=None, help="First day, YYYY-MM-DD (inclusive).")
+@click.option("--until", default=None, help="Last day, YYYY-MM-DD (inclusive). Default: today.")
+@click.option("--days", type=int, default=7, show_default=True, help="Period length when --since is not given.")
+@click.option("--format", "fmt", type=click.Choice(["markdown", "json"]), default="markdown", show_default=True)
+@click.option("--out", type=click.Path(dir_okay=False), default=None, help="Write to this file instead of printing.")
+@click.pass_context
+def wrapup_cmd(ctx: click.Context, since: Optional[str], until: Optional[str], days: int, fmt: str,
+               out: Optional[str]) -> None:
+    """What you learned between two dates, as Markdown (to read or send) or JSON (for scripts)."""
+    import json as _json
+
+    from pkb.wrapup import period, render_markdown, wrapup
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    try:
+        start, end = period(since, until, max(1, days))
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    report = wrapup(vault_path, start, end)
+    text = render_markdown(report, vault_path.name) if fmt == "markdown" else \
+        _json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+        click.echo(f"Wrote {out}")
+    else:
+        click.echo(text, nl=False)
+
+
 @cli.group("token")
 def token_group() -> None:
     """Access tokens for `pkb serve --transport http`, one per agent or device."""

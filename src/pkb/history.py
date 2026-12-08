@@ -413,14 +413,20 @@ def edge_history(hist: History, a: Concept, b: Concept) -> list[dict[str, Any]]:
 
 
 def changes_since(hist: History, days: int) -> dict[str, Any]:
-    """A digest of what changed in the tree: new concepts, level moves, links, edits."""
-    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    """A digest of what changed in the tree in the last `days` days."""
+    return changes_between(hist, datetime.now(timezone.utc) - timedelta(days=days))
+
+
+def changes_between(hist: History, since: datetime, until: Optional[datetime] = None) -> dict[str, Any]:
+    """A digest of what changed in the tree between two moments: new concepts, level
+    moves, links, edits. Each list entry is in time order."""
+    args = [f"--since={since.isoformat()}"] + ([f"--until={until.isoformat()}"] if until else [])
     digest: dict[str, Any] = {
-        "since": since[:10], "commits": 0, "new_concepts": [], "levels_up": [], "levels_down": [],
+        "since": since.isoformat()[:10], "commits": 0, "new_concepts": [], "levels_up": [], "levels_down": [],
         "links_added": [], "links_removed": [], "explanations_edited": [], "parked": [], "reviews": 0,
         "outside_edits": 0, "by_actor": {},
     }
-    for c in reversed(hist.log(f"--since={since}")):
+    for c in reversed(hist.log(*args)):
         digest["commits"] += 1
         actor = c.actor or c.author
         digest["by_actor"][actor] = digest["by_actor"].get(actor, 0) + 1

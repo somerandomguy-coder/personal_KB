@@ -109,6 +109,10 @@ Use the `onboarding` skill when the learner starts an area, asks what to learn n
 - **Ask about gaps**: `pkb_find_gaps` finds a concept used without its prerequisites, one unknown part of a known area, and known parts without the big picture.
 - **roadmap.sh**: the learner may import a roadmap into their own vault (`pkb import-roadmap`). Its content is for personal use only: never copy it anywhere else.
 
+### 4.6 Tidying and wrap-ups
+- **Tidy on request or about monthly**: `pkb_tidy()` proposes merges, filing, parking and links. Show them as a short list; apply only what the learner accepts. Never merge the learner's text: after `pkb_merge_concepts`, ask them to fold the old note into the kept one.
+- **Wrap-ups**: "what did I learn this week?" or a report for someone else → `pkb_wrapup(since, until)`. Quote the learner's own explanations as theirs; don't add what the report doesn't support. Sending it anywhere (email, chat) needs the learner's go-ahead each time unless they set up that automation themselves.
+
 ### 4.5 History: the tree as a repository
 The vault is its own git repository. Every change made through a pkb tool is one commit naming the agent (`Pkb-Actor`), the operation, the concepts touched and your `reason`; edits made outside the tools are committed separately as `outside.edit`. So write reasons a person will understand later.
 - "What happened to Docker?" → `pkb_history("Docker")`; "how did my understanding grow?" → `levels_only=true`.
@@ -143,6 +147,7 @@ The learner builds their own collection: sentences they met, and the words, char
 - **Collect little.** Capture shows the words with pinyin and gloss. Ask which ones cost effort, and `pkb_collect` only those. Never collect every word in a sentence (the Collector's Fallacy).
 - **Theme first, categories later.** New items come from one source or scene at a time. Don't teach same-category lists (colours, fruit, near-synonyms) side by side on day one: they interfere. Add `confusable_with` (`pkb_language_link`) only once the learner knows both items and actually mixes them up.
 - **Look up before explaining.** `pkb_lookup(item)` returns the learner's own sentences, the words that share a character, the component family and known confusions. Teach from those before anything new.
+- **Reviews.** `pkb_review_session` also returns a `language` queue: cloze probes from the learner's own sentences, meaning and production probes. Show only `prompt`; grade; record with `pkb_record_language_review`. A few new items a day, one source at a time.
 - **Plumbing vs the learner's words.** Pinyin, glosses (CC-CEDICT), components and links are plumbing: tools fill them. The `## My notes` section (meaning in their own words, mnemonics, their own sentences) is the learner's: never write it.
 
 ---
@@ -201,6 +206,10 @@ Agents interface with the vault via the following FastMCP tools:
 30. `pkb_lookup(query)`: An item's neighbourhood in the learner's collection: dictionary entry, characters, items containing it, component family, confusions, and every collected sentence containing it. Also searches by pinyin or English.
 31. `pkb_language_link(item, relation, target, reason, remove)`: `semantic_comp`, `phonetic_comp`, `confusable_with` or `related`.
 32. `pkb_set_item_status(item, status, reason)`: `new`, `learning` or `known`.
+33. `pkb_record_language_review(item, probe, prompt, answer, grade, minutes)`: Record an answer to a language probe from the session's `language` queue; reports confusions with other collected items.
+34. `pkb_tidy(area)`: Cleanup proposals (duplicates, unfiled concepts, stale stubs, doubtful prerequisites, Chinese confusions), each with the tool call that applies it. Changes nothing.
+35. `pkb_merge_concepts(keep, merge, reason)`: Merge a duplicate concept into another. Ask the learner first; the merged note's text stays for them to fold in.
+36. `pkb_wrapup(since, until, days, format)`: What the learner did between two dates (Markdown or JSON): explanations in their own words, new concepts, levels, pretests, reviews, Chinese, open questions.
 
 ---
 

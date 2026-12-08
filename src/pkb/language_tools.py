@@ -10,6 +10,8 @@ from fastmcp import FastMCP
 from pkb.cedict import load_dictionary, segment
 from pkb.concepts import append_log, as_link, update_frontmatter
 from pkb.history import History
+from pkb.language_reviews import LANG_PROBE_MINUTES, LanguageReviewStore
+from pkb.language_reviews import record as record_language_review
 from pkb.language import (
     KINDS,
     RELATIONS,
@@ -136,7 +138,11 @@ def register_language_tools(
         Args:
             query: A word, character, chengyu, pinyin, or English gloss.
         """
-        return lookup(vault_dir, query, _dict())
+        result = lookup(vault_dir, query, _dict())
+        stats = LanguageReviewStore(vault_dir).stats(query) if result.get("collected") else None
+        if stats is not None:
+            result["review"] = stats.as_dict()
+        return result
 
     @mcp.tool()
     async def pkb_language_link(
@@ -203,7 +209,38 @@ def register_language_tools(
         hist.commit("language.status", f"set status {item} {old} -> {status}", reason, extra=[("Pkb-Item", item)])
         return {"changed": True, "status": status}
 
+    @mcp.tool()
+    async def pkb_record_language_review(
+        item: str,
+        probe: str,
+        prompt: str,
+        answer: str,
+        grade: str,
+        minutes: float = LANG_PROBE_MINUTES,
+    ) -> dict[str, Any]:
+        """Record the learner's answer to a language probe from pkb_review_session.
+
+        The grade schedules the next review (FSRS) and moves the item's status:
+        new -> learning on a pass, learning -> known once it holds for weeks, known ->
+        learning on a miss. If the answer was another collected item, `confused_with`
+        says so; when `suggest_link` is true, offer a confusable_with link.
+
+        Args:
+            item: The collected item the probe was about.
+            probe: 'cloze', 'meaning' or 'produce' (from the session item).
+            prompt: The probe as asked.
+            answer: The learner's answer, verbatim.
+            grade: 'again', 'hard', 'good' or 'easy'.
+            minutes: Time spent (default 0.5).
+        """
+        hist.begin()
+        result = record_language_review(vault_dir, item, probe, prompt, answer, grade, minutes)
+        hist.commit("review.language", f"review {item}: {grade}", f"{probe}: {answer}"[:200],
+                    extra=[("Pkb-Item", item)])
+        return result
+
     return {
+        "pkb_record_language_review": pkb_record_language_review,
         "pkb_capture": pkb_capture,
         "pkb_collect": pkb_collect,
         "pkb_lookup": pkb_lookup,

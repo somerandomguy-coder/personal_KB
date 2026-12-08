@@ -18,6 +18,8 @@ from pkb.concept_tools import register_concept_tools
 from pkb.history import History
 from pkb.history_tools import register_history_tools
 from pkb.language_tools import register_language_tools
+from pkb.tidy import register_tidy_tools
+from pkb.wrapup import register_wrapup_tools
 from pkb.onboarding_tools import register_onboarding_tools
 from pkb.review_tools import register_review_tools
 from pkb.config import PKBConfig
@@ -638,7 +640,9 @@ def create_pkb_mcp_server(
     tool_sets = {**register_concept_tools(mcp, vault_dir, history), **review_tools,
                  **register_onboarding_tools(mcp, vault_dir, history),
                  **register_history_tools(mcp, vault_dir, history),
-                 **register_language_tools(mcp, vault_dir, internal_dir, history)}
+                 **register_language_tools(mcp, vault_dir, internal_dir, history),
+                 **register_tidy_tools(mcp, vault_dir, history),
+                 **register_wrapup_tools(mcp, vault_dir, history)}
     for name, fn in tool_sets.items():
         setattr(mcp, name, fn)
         mcp.tools[name] = fn

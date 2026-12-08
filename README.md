@@ -119,6 +119,31 @@ sentences: 我想买两个包子。 (Breakfast Dialogue) · 我想买面包。 (
 - Your own notes in each item (`## My notes`) are never written by agents.
 - Obsidian's graph colours items by kind (word, character, chengyu, source).
 
+### Reviewing Chinese
+
+`pkb_review_session` gives a second queue for the collection, sharing the same daily budget. It asks fill-in-the-gap questions built from **your own sentences**, plus "what does this mean?" and "write the word for…". A few new items a day come in, one source at a time. Items move from new to learning to known as they stick. If you answer with another word you collected (包 for 饱), it notices, and after a couple of times suggests linking them as easily confused.
+
+## Tidying the map
+
+Ask "tidy my map" (`pkb_tidy`). It proposes, and changes nothing until you agree:
+- likely duplicates, to merge (the merged note's text stays for you to fold in);
+- concepts with no area whose neighbours share one;
+- empty stubs untouched for two months, to park;
+- prerequisites your record contradicts;
+- Chinese items you keep mixing up.
+
+Each accepted change is one commit, so you can undo it.
+
+## Wrap-ups
+
+"What did I learn this week?", or a report for a mentor: `pkb_wrapup`, or from a terminal:
+
+```powershell
+pkb --vault C:\path	oault wrapup --since 2026-12-01 --until 2026-12-07 --out week.md
+```
+
+The report covers explanations you wrote (quoted), new concepts, level changes, predictions you made before learning, reviews (and what you missed), Chinese sentences and items, and open questions. `--format json` gives the same data for scripts. For a weekly automation, schedule that command and hand the file to whatever sends your email or message.
+
 ## Other agents and remote access
 
 Cursor, Gemini CLI, Codex and any other MCP client can use the vault. `pkb agent-config <agent>` prints the config. The server itself tells every agent the teaching rules when it connects, and offers four prompts: `learn`, `review`, `onboard` and `bridge`.
@@ -149,6 +174,7 @@ Run inside a vault, or pass `--vault <path>`:
 | `pkb import-roadmap <name or file.json> [--area] [--domain] [--commit]` | Add a roadmap.sh map to your vault as empty stubs (personal use only) |
 | `pkb tags` | Fix `level/N` tags after editing levels by hand |
 | `pkb dict download [--file]` | Install the CC-CEDICT Chinese dictionary into the vault's `.pkb/` |
+| `pkb wrapup [--since] [--until] [--days 7] [--format markdown\|json] [--out]` | What you learned between two dates |
 | `pkb lookup <text>` | What your Chinese collection knows about a word, character, pinyin or English gloss |
 | `pkb lint` | Check frontmatter, broken `[[wikilinks]]` and the concept map (levels, missing concepts, prerequisite cycles) |
 | `pkb rebuild-projection <name\|all>` | Rebuild a search index from the notes |

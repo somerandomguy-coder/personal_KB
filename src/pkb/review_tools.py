@@ -11,6 +11,12 @@ from fastmcp import FastMCP
 from pkb import reviews
 from pkb.concepts import Concept, ConceptGraph, as_link, write_level
 from pkb.history import History
+from pkb.language_reviews import (
+    LANG_PROBE_MINUTES,
+    LANGUAGE_SHARE,
+    LanguageReviewStore,
+    build_language_session,
+)
 from pkb.reviews import (
     BRIDGE_MINUTES,
     GRADES,
@@ -101,17 +107,26 @@ def register_review_tools(
                 (15 minutes). Pass a number to go past the budget when the learner wants to.
         """
         store = ReviewStore(vault_dir)
+        lang_store = LanguageReviewStore(vault_dir)
         if minutes is None:
-            used = store.minutes_on(date.today())
+            used = store.minutes_on(date.today()) + lang_store.minutes_on(date.today())
             minutes = max(0.0, daily_minutes - used)
-            if minutes < PROBE_MINUTES[2]:
+            if minutes < LANG_PROBE_MINUTES:
                 return {
-                    "queue": [], "est_minutes": 0,
+                    "queue": [], "est_minutes": 0, "language": {"queue": []},
                     "message": f"Today's review budget ({daily_minutes:g} min) is used up "
                                f"({used:g} min). Nothing piles up: due items wait without penalty. "
                                "Pass minutes to keep going if the learner wants to.",
                 }
-        return build_session(ConceptGraph.load(vault_dir), store, minutes, embed=embed)
+        # Concepts and Chinese share the budget: language gets a share when items wait.
+        language_waiting = build_language_session(vault_dir, 1e9, store=lang_store)["queue"]
+        concept_budget = minutes * (1 - LANGUAGE_SHARE) if language_waiting else minutes
+        session = build_session(ConceptGraph.load(vault_dir), store, concept_budget, embed=embed)
+        language = build_language_session(vault_dir, max(0.0, minutes - session["est_minutes"]),
+                                          store=lang_store)
+        session["language"] = language
+        session["est_minutes"] = round(session["est_minutes"] + language["est_minutes"], 1)
+        return session
 
     @mcp.tool()
     async def pkb_record_review(

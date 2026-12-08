@@ -227,7 +227,10 @@ class ConceptGraph:
                     continue
                 rel = path.relative_to(root).as_posix()
                 try:
-                    concepts.append(parse_concept(path.read_text(encoding="utf-8"), rel))
+                    concept = parse_concept(path.read_text(encoding="utf-8"), rel)
+                    # A merged duplicate keeps its file (the learner's text) but leaves the map.
+                    if not concept.frontmatter.get("merged_into"):
+                        concepts.append(concept)
                 except ValueError as exc:
                     errors.append(LintIssue(severity="error", message=str(exc), document_id=rel))
         return cls(root, concepts, errors)

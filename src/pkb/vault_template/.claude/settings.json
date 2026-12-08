@@ -30,12 +30,16 @@
       "mcp__pkb__pkb_collect",
       "mcp__pkb__pkb_lookup",
       "mcp__pkb__pkb_language_link",
-      "mcp__pkb__pkb_set_item_status"
+      "mcp__pkb__pkb_set_item_status",
+      "mcp__pkb__pkb_record_language_review",
+      "mcp__pkb__pkb_tidy",
+      "mcp__pkb__pkb_wrapup"
     ],
     "ask": [
       "mcp__pkb__pkb_create_scratchpad",
       "mcp__pkb__pkb_append_critique",
       "mcp__pkb__pkb_restore",
+      "mcp__pkb__pkb_merge_concepts",
       "Edit(/30-concepts/**)",
       "Edit(/35-language/**)",
       "Edit(/20-scratchpad-pretests/**)",
