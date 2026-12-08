@@ -103,6 +103,22 @@ Edits you make elsewhere (Obsidian, an editor) are committed separately as `outs
 
 Plain `git log` works too: `git log --grep "Pkb-Concept: docker"`. History is recorded only when the vault is the top level of its own repository (`pkb init` sets that up); set `PKB_GIT_HISTORY=0` to turn it off.
 
+## Your Chinese collection
+
+Collect the Chinese you actually meet: sentences under their source (`34-sentences/`), and the words, characters and chengyu you chose to keep (`35-language/`). Looking one up shows the rest:
+
+```text
+> look up 包
+包 bāo: to wrap, bag    in your collection: 包子, 面包    family: 饱, 跑
+sentences: 我想买两个包子。 (Breakfast Dialogue) · 我想买面包。 (Bakery)
+```
+
+- Tell the agent "save this sentence from <source>": `pkb_capture` saves it and lists its words; you pick which to collect.
+- Pinyin and glosses come from CC-CEDICT. Install it once per vault with `pkb dict download` (about 4 MB, CC BY-SA 4.0, saved in `.pkb/`).
+- Links are mostly found: a word links to its characters, and an item to every sentence that contains it. Components and "I mix these up" links are added with `pkb_language_link`.
+- Your own notes in each item (`## My notes`) are never written by agents.
+- Obsidian's graph colours items by kind (word, character, chengyu, source).
+
 ## Other agents and remote access
 
 Cursor, Gemini CLI, Codex and any other MCP client can use the vault. `pkb agent-config <agent>` prints the config. The server itself tells every agent the teaching rules when it connects, and offers four prompts: `learn`, `review`, `onboard` and `bridge`.
@@ -132,6 +148,8 @@ Run inside a vault, or pass `--vault <path>`:
 | `pkb index` | Index new and changed notes |
 | `pkb import-roadmap <name or file.json> [--area] [--domain] [--commit]` | Add a roadmap.sh map to your vault as empty stubs (personal use only) |
 | `pkb tags` | Fix `level/N` tags after editing levels by hand |
+| `pkb dict download [--file]` | Install the CC-CEDICT Chinese dictionary into the vault's `.pkb/` |
+| `pkb lookup <text>` | What your Chinese collection knows about a word, character, pinyin or English gloss |
 | `pkb lint` | Check frontmatter, broken `[[wikilinks]]` and the concept map (levels, missing concepts, prerequisite cycles) |
 | `pkb rebuild-projection <name\|all>` | Rebuild a search index from the notes |
 | `pkb serve` | MCP server over stdio (what `.mcp.json` runs) |

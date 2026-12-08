@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from importlib import resources
+import json
 from pathlib import Path
 
 from pkb.concepts import CONCEPTS_DIR, split_frontmatter, sync_level_tags, update_frontmatter
@@ -22,6 +23,11 @@ TEMPLATE_OWNED: tuple[str, ...] = (
 
 # Copied only when missing: the learner may customise them (Obsidian graph colours by level).
 SEED_IF_MISSING: tuple[str, ...] = (".obsidian/graph.json",)
+
+GRAPH_JSON = ".obsidian/graph.json"
+# Graph filters pkb shipped before; a vault still using one gets the current default.
+OLD_GRAPH_SEARCHES = ("path:30-concepts",)
+KIND_TAG_QUERY = "tag:#kind/"
 
 # The vault's .gitignore must contain these: the rebuildable index, and Obsidian's
 # per-session UI state (it changes constantly and would flood the history).
@@ -74,6 +80,8 @@ def upgrade_vault(vault: Path) -> UpgradeReport:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(src.read_bytes())
                     report.updated.append(rel)
+                elif rel == GRAPH_JSON and _merge_graph_settings(dest, src):
+                    report.updated.append(rel)
                 continue
             if not _is_template_owned(rel):
                 continue
@@ -88,6 +96,35 @@ def upgrade_vault(vault: Path) -> UpgradeReport:
         report.updated.append(".gitignore")
     report.tagged = sync_level_tags(vault)
     return report
+
+
+def _merge_graph_settings(dest: Path, template: Path) -> bool:
+    """Add the language colour groups once, and update a filter the learner never changed.
+
+    Colour groups the learner removed are not added back: the `kind/` groups are added
+    only when the file has none of them.
+    """
+    try:
+        mine = json.loads(dest.read_text(encoding="utf-8"))
+        ours = json.loads(template.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(mine, dict):
+        return False
+    changed = False
+    groups = mine.get("colorGroups", [])
+    queries = [str(g.get("query", "")) for g in groups if isinstance(g, dict)]
+    if not any(q.startswith(KIND_TAG_QUERY) for q in queries):
+        new = [g for g in ours.get("colorGroups", []) if str(g.get("query", "")).startswith(KIND_TAG_QUERY)]
+        if new:
+            mine["colorGroups"] = groups + new
+            changed = True
+    if mine.get("search", "") in OLD_GRAPH_SEARCHES and mine.get("search") != ours.get("search"):
+        mine["search"] = ours.get("search", "")
+        changed = True
+    if changed:
+        dest.write_text(json.dumps(mine, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return changed
 
 
 def _ensure_gitignore(vault: Path) -> bool:

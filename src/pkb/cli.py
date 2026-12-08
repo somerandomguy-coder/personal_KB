@@ -491,6 +491,48 @@ def serve(ctx: click.Context, transport: str, port: Optional[int], host: str,
 # Commands: pkb token, pkb agent-config
 # ==============================================================================
 
+@cli.group("dict")
+def dict_group() -> None:
+    """The Chinese dictionary (CC-CEDICT) used for pinyin, glosses and splitting sentences."""
+
+
+@dict_group.command("download")
+@click.option("--file", "source_file", type=click.Path(exists=True, dir_okay=False), default=None,
+              help="Install from a CC-CEDICT file you already have (.txt or .txt.gz) instead of downloading.")
+@click.pass_context
+def dict_download(ctx: click.Context, source_file: Optional[str]) -> None:
+    """Save CC-CEDICT (about 4 MB, CC BY-SA 4.0) into the vault's .pkb/ folder."""
+    from pkb.cedict import ATTRIBUTION, CEDICT_URL, download, load_dictionary
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    internal = PKBConfig(vault_path=vault_path).internal_dir
+    if source_file is None:
+        click.echo(f"Downloading {CEDICT_URL} ...")
+    try:
+        path = download(internal, source_file=Path(source_file) if source_file else None)
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(f"Could not install the dictionary: {exc}") from exc
+    words = len(load_dictionary(internal).by_word)
+    click.echo(f"Installed {path} ({words:,} headwords). Source: {ATTRIBUTION}.")
+
+
+@cli.command("lookup")
+@click.argument("query")
+@click.pass_context
+def lookup_cmd(ctx: click.Context, query: str) -> None:
+    """Show what your Chinese collection knows about QUERY (a word, character, pinyin or English)."""
+    import json as _json
+
+    from pkb.cedict import load_dictionary
+    from pkb.language import lookup
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    result = lookup(vault_path, query, load_dictionary(PKBConfig(vault_path=vault_path).internal_dir))
+    click.echo(_json.dumps(result, ensure_ascii=False, indent=2))
+
+
 @cli.group("token")
 def token_group() -> None:
     """Access tokens for `pkb serve --transport http`, one per agent or device."""

@@ -1,7 +1,7 @@
 # Plan: A Language Layer, Cleanup, and Phone Review
 
 **Date:** 2026-12-09
-**Status:** Draft, waiting on the decisions in section 5
+**Status:** L1 (capture and lookup) done 2026-12-09. Decisions settled: CC-CEDICT, simplified, pkb's own scheduler, order L1 → L2 → L3 → L4
 **Builds on:** the learning-engine plan (phases 0–6, done) and the learner's research note on language knowledge graphs in Obsidian (2026-12-09)
 
 ---
@@ -19,7 +19,7 @@ What the learner wants is a **personal collection**: words, characters, chengyu,
 ## 2. Model
 
 ### 2.1 Note types (one folder, typed by `kind`)
-Following the research ("folders by note type, never by topic"), language items live in their own flat folder, `35-language/`, with `kind` in frontmatter:
+Following the research ("folders by note type, never by topic"), language items live in their own flat folder, `35-language/`, with `kind` in frontmatter. (Built: word, hanzi, chengyu. Components are ordinary hanzi notes linked with `semantic_comp` / `phonetic_comp`, so no separate component kind.)
 
 | kind | Example | Holds |
 |---|---|---|
@@ -81,7 +81,7 @@ Never merges the learner's text: if two notes overlap, the learner rewrites the 
 ## 6. Phases
 | Phase | Delivers |
 |---|---|
-| **L1. Capture and lookup** | `35-language/` kinds, source notes with sentence blocks, `pkb_capture` (paste a sentence + source → the items in it are found or created as stubs), `pkb_lookup`, Obsidian graph colours by kind |
+| **L1. Capture and lookup** ✅ | `35-language/` kinds, source notes with sentence blocks, `pkb_capture` (paste a sentence + source → the items in it are found or created as stubs), `pkb_lookup`, Obsidian graph colours by kind |
 | **L2. Language reviews** | sentence-cloze probes, recognition/recall per kind, theme-first new items |
 | **L3. Cleanup** | `pkb_tidy` proposals (duplicates, areas, stale stubs, confusables) |
 | **L4. Phone review** | `pkb export-cards`, mobile review page over Tailscale |

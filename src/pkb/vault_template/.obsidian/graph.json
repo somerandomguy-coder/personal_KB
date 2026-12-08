@@ -5,7 +5,11 @@
     { "query": "tag:#level/3", "color": { "a": 1, "rgb": 10937249 } },
     { "query": "tag:#level/2", "color": { "a": 1, "rgb": 9024762 } },
     { "query": "tag:#level/1", "color": { "a": 1, "rgb": 9673138 } },
-    { "query": "tag:#level/0", "color": { "a": 1, "rgb": 7106694 } }
+    { "query": "tag:#level/0", "color": { "a": 1, "rgb": 7106694 } },
+    { "query": "tag:#kind/chengyu", "color": { "a": 1, "rgb": 14701138 } },
+    { "query": "tag:#kind/word", "color": { "a": 1, "rgb": 5025616 } },
+    { "query": "tag:#kind/hanzi", "color": { "a": 1, "rgb": 16750592 } },
+    { "query": "tag:#kind/source", "color": { "a": 1, "rgb": 10395294 } }
   ],
-  "search": "path:30-concepts"
+  "search": "path:30-concepts OR path:34-sentences OR path:35-language"
 }

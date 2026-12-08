@@ -137,6 +137,14 @@ The vault is its own git repository. Every change made through a pkb tool is one
 - **Krashen $i+1$ Comprehensible Input**: Passages generated for reading or listening must calibrate tightly to the learner's Anki lexicon (`pkb_get_anki_words`, status `known`), ensuring 95%–98% lexical coverage so the learner can infer the remaining 2%–5% from context.
 - **Swain Pushed Output**: After input comprehension, prompt the learner to produce original sentences using target structures, highlighting the gap between their output and native forms.
 
+### 5.4 The Chinese collection (`34-sentences/`, `35-language/`)
+The learner builds their own collection: sentences they met, and the words, characters (`hanzi`) and chengyu they chose to keep. Most links are found, not typed: a word contains its characters, and an item appears in every collected sentence that contains it.
+- **Capture in context.** When the learner meets a sentence worth keeping, `pkb_capture(sentence, source, translation)`. One note per source (a reader chapter, a show, a chat). The sentence is saved verbatim.
+- **Collect little.** Capture shows the words with pinyin and gloss. Ask which ones cost effort, and `pkb_collect` only those. Never collect every word in a sentence (the Collector's Fallacy).
+- **Theme first, categories later.** New items come from one source or scene at a time. Don't teach same-category lists (colours, fruit, near-synonyms) side by side on day one: they interfere. Add `confusable_with` (`pkb_language_link`) only once the learner knows both items and actually mixes them up.
+- **Look up before explaining.** `pkb_lookup(item)` returns the learner's own sentences, the words that share a character, the component family and known confusions. Teach from those before anything new.
+- **Plumbing vs the learner's words.** Pinyin, glosses (CC-CEDICT), components and links are plumbing: tools fill them. The `## My notes` section (meaning in their own words, mnemonics, their own sentences) is the learner's: never write it.
+
 ---
 
 ## 6. Cognitive Access Policies & Permissions
@@ -150,6 +158,8 @@ Agents must respect the following read/write boundaries across the vault topolog
 | `10-raw-sources/` | Human | Allow | **Deny** | Immutable primary sources, papers, PDFs, books, assets |
 | `20-scratchpad-pretests/` | Human | Allow | Ask | Pretest hypotheses and exploratory scratchpads |
 | `30-concepts/` | Human (body) / Agent (frontmatter) | Allow | Concept tools only | Body: learner only; agents may append critique via `pkb_append_critique`. Frontmatter: `pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level` |
+| `34-sentences/` | Human (sentences) / Agent (via tools) | Allow | Language tools only | One note per source; each line one captured sentence, saved verbatim by `pkb_capture` |
+| `35-language/` | Human (body) / Agent (frontmatter) | Allow | Language tools only | One note per collected word, character or chengyu. Body (`## My notes`): learner only |
 | `40-syntheses-and-reviews/` | AI Agent | Allow | Allow | Linting reports, analogy audits, staged flashcards |
 | `50-reviews/` | System (via tools) | Allow | Review tools only | One JSON Lines file per concept: every probe, answer, grade and override. Canonical, can't be regenerated, kept in git. Never hand-edit |
 | `.pkb/` | System | Allow | Auto | System internals: SQLite ledger and rebuildable search indexes |
@@ -186,6 +196,11 @@ Agents interface with the vault via the following FastMCP tools:
 25. `pkb_edge_history(a, b)`: Every time a link between two concepts was added or removed.
 26. `pkb_restore(commit, reason)`: Undo one change with a new commit. Ask the learner first.
 27. `pkb_changes(days)`: Digest of recent changes: new concepts, level moves, links, edits, reviews.
+28. `pkb_capture(sentence, source, translation, collect)`: Save a Chinese sentence under its source; shows its words; collects the chosen ones.
+29. `pkb_collect(items, source, kind)`: Collect words, characters or chengyu (pinyin and gloss filled in).
+30. `pkb_lookup(query)`: An item's neighbourhood in the learner's collection: dictionary entry, characters, items containing it, component family, confusions, and every collected sentence containing it. Also searches by pinyin or English.
+31. `pkb_language_link(item, relation, target, reason, remove)`: `semantic_comp`, `phonetic_comp`, `confusable_with` or `related`.
+32. `pkb_set_item_status(item, status, reason)`: `new`, `learning` or `known`.
 
 ---
 

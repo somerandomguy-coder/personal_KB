@@ -398,4 +398,8 @@ def test_cli_upgrade_seeds_obsidian_and_gitignore(tmp_path: Path):
 
     (vault / ".obsidian" / "graph.json").write_text("{}", encoding="utf-8")
     CliRunner().invoke(cli, ["--vault", str(vault), "upgrade"])
-    assert (vault / ".obsidian" / "graph.json").read_text(encoding="utf-8") == "{}"
+    kept = (vault / ".obsidian" / "graph.json").read_text(encoding="utf-8")
+    assert "level/3" not in kept  # colours the learner removed are not added back
+    assert "kind/word" in kept  # the language colours are added once
+    CliRunner().invoke(cli, ["--vault", str(vault), "upgrade"])
+    assert (vault / ".obsidian" / "graph.json").read_text(encoding="utf-8") == kept

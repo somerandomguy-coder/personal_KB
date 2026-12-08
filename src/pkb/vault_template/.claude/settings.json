@@ -25,20 +25,27 @@
       "mcp__pkb__pkb_find_gaps",
       "mcp__pkb__pkb_history",
       "mcp__pkb__pkb_edge_history",
-      "mcp__pkb__pkb_changes"
+      "mcp__pkb__pkb_changes",
+      "mcp__pkb__pkb_capture",
+      "mcp__pkb__pkb_collect",
+      "mcp__pkb__pkb_lookup",
+      "mcp__pkb__pkb_language_link",
+      "mcp__pkb__pkb_set_item_status"
     ],
     "ask": [
       "mcp__pkb__pkb_create_scratchpad",
       "mcp__pkb__pkb_append_critique",
       "mcp__pkb__pkb_restore",
       "Edit(/30-concepts/**)",
+      "Edit(/35-language/**)",
       "Edit(/20-scratchpad-pretests/**)",
       "Edit(/AGENTS.md)",
       "Edit(/CLAUDE.md)"
     ],
     "deny": [
       "Edit(/10-raw-sources/**)",
-      "Edit(/50-reviews/**)"
+      "Edit(/50-reviews/**)",
+      "Edit(/34-sentences/**)"
     ]
   }
 }
