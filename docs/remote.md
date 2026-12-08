@@ -58,6 +58,20 @@ Two routes, depending on which app you learn in:
 
 An MCP client that runs *on* the phone and supports bearer tokens can use the Tailscale setup above directly.
 
+## Review page on your phone
+
+The review page (`/review`) needs no agent, so it works without the Claude app. Keep the dashboard on your PC bound to localhost and let Tailscale publish it only inside your tailnet:
+
+```powershell
+pkb --vault C:\Users\you\learning-vault serve --transport sse
+```
+
+```powershell
+tailscale serve --bg 8787
+```
+
+Then open `https://<your-pc>.<tailnet>.ts.net/review` on the phone, and add it to the home screen for an app-like icon. Only devices signed in to your tailnet can reach it. The dashboard has no login of its own, so never publish it with `tailscale funnel` or a public proxy. Grades sent from any other site's page are refused.
+
 ## VPS with Docker and Caddy
 
 On the server (Docker and a DNS name pointing at it):

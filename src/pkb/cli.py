@@ -563,6 +563,27 @@ def wrapup_cmd(ctx: click.Context, since: Optional[str], until: Optional[str], d
         click.echo(text, nl=False)
 
 
+@cli.command("export-cards")
+@click.option("--out", type=click.Path(dir_okay=False), default=None, help="Write to this file instead of printing.")
+@click.option("--today", is_flag=True, help="Only today's deck (due and new), not every card.")
+@click.pass_context
+def export_cards_cmd(ctx: click.Context, out: Optional[str], today: bool) -> None:
+    """Review cards from your vault as JSON, for a phone or offline app."""
+    import json as _json
+
+    from pkb.cards import deck, export
+
+    vault_path: Path = ctx.obj["vault"]
+    _require_vault(vault_path)
+    data = deck(vault_path) if today else export(vault_path)
+    text = _json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    if out:
+        Path(out).write_text(text, encoding="utf-8")
+        click.echo(f"Wrote {data['count']} cards to {out}")
+    else:
+        click.echo(text, nl=False)
+
+
 @cli.group("token")
 def token_group() -> None:
     """Access tokens for `pkb serve --transport http`, one per agent or device."""

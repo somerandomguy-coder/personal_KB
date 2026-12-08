@@ -16,15 +16,19 @@ import sqlite3
 import time
 from typing import Any, Optional
 import urllib.error
+import urllib.parse
 import urllib.request
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
+from pkb import cards as review_cards
 from pkb.concept_view import concept_map_data, timeline
+from pkb.concepts import ConceptGraph
 from pkb.config import PKBConfig
 from pkb.dashboard_map import CONCEPT_MAP_HTML
 from pkb.history import History
+from pkb.review_page import REVIEW_HTML
 from pkb.sync_ledger import SyncLedger
 
 
@@ -296,6 +300,48 @@ def create_dashboard_app(vault_path: Path | str | None = None) -> FastAPI:
         """The concept map."""
         return (CONCEPT_MAP_HTML.replace("{{VAULT_NAME_JSON}}", json.dumps(vault_dir.name))
                 .replace("{{VAULT_NAME}}", html.escape(vault_dir.name)))
+
+    # -- phone review ------------------------------------------------------------
+
+    @app.get("/review", response_class=HTMLResponse)
+    def review_view() -> str:
+        """One card at a time: think, reveal, grade. Made for a phone."""
+        return REVIEW_HTML.replace("{{VAULT_NAME}}", html.escape(vault_dir.name))
+
+    @app.get("/api/deck")
+    def get_deck() -> dict[str, Any]:
+        """Today's cards: concepts due, never reviewed, then Chinese."""
+        return review_cards.deck(vault_dir)
+
+    @app.get("/api/cards")
+    def get_cards() -> dict[str, Any]:
+        """Every card the vault can make, with schedules (for an offline app)."""
+        return review_cards.export(vault_dir)
+
+    @app.post("/api/review")
+    async def post_review(request: Request) -> dict[str, Any]:
+        """Record a self-grade. Schedules the next review; never changes a level."""
+        origin = request.headers.get("origin")
+        if origin and urllib.parse.urlsplit(origin).netloc != request.headers.get("host", ""):
+            raise HTTPException(status_code=403, detail="Grades can only come from this page.")
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            raise HTTPException(status_code=415, detail="Send JSON.")
+        try:
+            body = await request.json()
+            kind, key, ctype = str(body["kind"]), str(body["key"]), str(body["type"])
+            front, grade = str(body.get("front", ""))[:500], str(body["grade"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail="Expected kind, key, type, front, grade.") from exc
+        history.begin()
+        try:
+            result = review_cards.record_self_grade(vault_dir, kind, key, ctype, front, grade)
+        except (ValueError, LookupError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        subject = key if kind == "language" else ConceptGraph.load(vault_dir).get(key).id
+        history.commit("review.self", f"self-review {key}: {grade}", f"{ctype}: {front}"[:200],
+                       [subject] if kind == "concept" else [],
+                       extra=[("Pkb-Item", key)] if kind == "language" else [])
+        return result
 
     @app.get("/flashcards", response_class=HTMLResponse)
     def flashcards_view() -> str:

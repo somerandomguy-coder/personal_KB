@@ -1,7 +1,7 @@
 # Plan: A Language Layer, Cleanup, and Phone Review
 
 **Date:** 2026-12-09
-**Status:** L1–L3 done 2026-12-09, plus date-range wrap-ups (`pkb_wrapup`). Decisions settled: CC-CEDICT, simplified, pkb's own scheduler, order L1 → L2 → L3 → L4
+**Status:** L1–L4 done 2026-12-09, plus date-range wrap-ups (`pkb_wrapup`). A Flutter app is optional later: it would read `pkb export-cards`. Decisions settled: CC-CEDICT, simplified, pkb's own scheduler, order L1 → L2 → L3 → L4
 **Builds on:** the learning-engine plan (phases 0–6, done) and the learner's research note on language knowledge graphs in Obsidian (2026-12-09)
 
 ---
@@ -84,4 +84,4 @@ Never merges the learner's text: if two notes overlap, the learner rewrites the 
 | **L1. Capture and lookup** ✅ | `35-language/` kinds, source notes with sentence blocks, `pkb_capture` (paste a sentence + source → the items in it are found or created as stubs), `pkb_lookup`, Obsidian graph colours by kind |
 | **L2. Language reviews** ✅ | sentence-cloze probes, recognition/recall per kind, theme-first new items |
 | **L3. Cleanup** ✅ | `pkb_tidy` proposals (duplicates, areas, stale stubs, confusables) |
-| **L4. Phone review** | `pkb export-cards`, mobile review page over Tailscale |
+| **L4. Phone review** ✅ | `pkb export-cards`, mobile review page over Tailscale |

@@ -123,6 +123,18 @@ sentences: 我想买两个包子。 (Breakfast Dialogue) · 我想买面包。 (
 
 `pkb_review_session` gives a second queue for the collection, sharing the same daily budget. It asks fill-in-the-gap questions built from **your own sentences**, plus "what does this mean?" and "write the word for…". A few new items a day come in, one source at a time. Items move from new to learning to known as they stick. If you answer with another word you collected (包 for 饱), it notices, and after a couple of times suggests linking them as easily confused.
 
+## Reviewing on your phone
+
+`pkb serve --transport sse` also serves a review page at http://127.0.0.1:8787/review: one card at a time. You answer in your head, tap to reveal, then grade. The cards come from your own material, with no agent needed:
+- "explain X": the back is your own *In my words* and *Mechanism*;
+- "what does X build on?", and "X vs Y";
+- questions an agent asked you before, with your answer then;
+- Chinese fill-in-the-gap cards from your own sentences.
+
+Grades schedule the next review like any other, but never change a concept's level: levels only move through questions an agent grades.
+
+To open it on your phone, see [docs/remote.md](docs/remote.md#review-page-on-your-phone). `pkb export-cards` writes every card as JSON, for an offline app.
+
 ## Tidying the map
 
 Ask "tidy my map" (`pkb_tidy`). It proposes, and changes nothing until you agree:
@@ -175,6 +187,7 @@ Run inside a vault, or pass `--vault <path>`:
 | `pkb tags` | Fix `level/N` tags after editing levels by hand |
 | `pkb dict download [--file]` | Install the CC-CEDICT Chinese dictionary into the vault's `.pkb/` |
 | `pkb wrapup [--since] [--until] [--days 7] [--format markdown\|json] [--out]` | What you learned between two dates |
+| `pkb export-cards [--today] [--out]` | Review cards from your vault as JSON (for a phone or offline app) |
 | `pkb lookup <text>` | What your Chinese collection knows about a word, character, pinyin or English gloss |
 | `pkb lint` | Check frontmatter, broken `[[wikilinks]]` and the concept map (levels, missing concepts, prerequisite cycles) |
 | `pkb rebuild-projection <name\|all>` | Rebuild a search index from the notes |
