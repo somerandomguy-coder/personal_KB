@@ -139,7 +139,7 @@ Each accepted change is one commit, so you can undo it.
 "What did I learn this week?", or a report for a mentor: `pkb_wrapup`, or from a terminal:
 
 ```powershell
-pkb --vault C:\path	oault wrapup --since 2026-12-01 --until 2026-12-07 --out week.md
+pkb --vault C:\Users\you\learning-vault wrapup --since 2026-12-01 --until 2026-12-07 --out week.md
 ```
 
 The report covers explanations you wrote (quoted), new concepts, level changes, predictions you made before learning, reviews (and what you missed), Chinese sentences and items, and open questions. `--format json` gives the same data for scripts. For a weekly automation, schedule that command and hand the file to whatever sends your email or message.
