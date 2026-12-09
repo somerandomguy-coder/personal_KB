@@ -24,7 +24,7 @@ Reviews are retrieval practice (Roediger & Karpicke 2006): the learner pulls the
      - `level_change`: tell them when a level moves, up or down, and why.
      - `confident_error`: they were sure and wrong. Contrast their answer with the correct one and ask them to explain the difference.
      - `check_prerequisites`: after a miss, offer one quick probe on the weakest prerequisite.
-     - If their note is wrong or thin, ask them to fix it in their own words. Never edit it.
+     - If their note is wrong or thin, ask them to fix it in their own words. If they'd rather do it in chat, or their answer explains it better than the note does, offer to save their words with `pkb_write_my_words` (read back first). Never write your own version.
 3. **Bridge item**: ask how the two concepts share a mechanism (`mechanisms` shows their own Mechanism lines) and where the analogy breaks. Don't name the shared mechanism. Record with `pkb_record_bridge`; if it holds and they agree, `pkb_link(a, "related", b, reason=<their words>)`.
 4. **Close**: summarise in a few lines: what went well, which levels changed, what comes back soonest. No backlog talk; due items that didn't fit simply wait.
 

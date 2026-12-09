@@ -47,6 +47,8 @@ CONCEPT_MAP_HTML = r"""<!DOCTYPE html>
   .node circle { stroke: var(--bg); stroke-width: 1.5; cursor: pointer; }
   .node.frontier circle { stroke: #f5e0dc; stroke-width: 2; stroke-dasharray: 3 2; }
   .node.goal circle { stroke: #f9e2af; stroke-width: 3; }
+  .node.external circle { stroke: #a6adc8; stroke-width: 1.5; stroke-dasharray: 2 2; }
+  .node.external text { font-style: italic; }
   .node text { font-size: 11px; fill: var(--text); pointer-events: none; paint-order: stroke;
                stroke: var(--bg); stroke-width: 3px; }
   .node.dim, .edge.dim { opacity: .12; }
@@ -221,7 +223,7 @@ function draw() {
 
   nodes.forEach(n => {
     const p = pos[n.id];
-    const g = el('g', { class: 'node' + (n.frontier ? ' frontier' : '') + (n.goal ? ' goal' : '')
+    const g = el('g', { class: 'node' + (n.frontier ? ' frontier' : '') + (n.goal ? ' goal' : '') + (n.external ? ' external' : '')
                         + (q && !match(n) ? ' dim' : '') + (selected === n.id ? ' selected' : ''),
                         transform: `translate(${p.x},${p.y})` }, ng);
     const opacity = n.retention == null ? 0.9 : 0.25 + 0.75 * n.retention;
@@ -246,6 +248,7 @@ function select(id) {
   if (n.frontier) line('Ready to learn', 'its prerequisites are known');
   if (n.goal) line('Goal', 'yes');
   if (n.parked) line('Status', 'parked');
+  if (n.external) line('Origin', 'outside material, not learned yet' );
   const titles = Object.fromEntries(data.nodes.map(x => [x.id, x.title]));
   const rel = (r, dir) => data.edges.filter(e => e.relation === r && (dir ? e.source === id : e.target === id)).map(e => titles[dir ? e.target : e.source]);
   if (rel('requires', true).length) line('Requires', rel('requires', true).join(', '));

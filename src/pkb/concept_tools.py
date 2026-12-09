@@ -16,6 +16,7 @@ from pkb.concepts import (
     LEVEL_SOURCES,
     LEVELS,
     RELATIONS,
+    SECTIONS,
     STATUSES,
     ConceptGraph,
     append_log,
@@ -110,6 +111,12 @@ def register_concept_tools(
                     entries.append({"target": raw, "exists": True, **graph.concepts[target].summary()})
             links[relation] = entries
 
+        siblings = []
+        for _, area in graph.targets(c, "area"):
+            if area:
+                parts = [graph.concepts[i] for i in graph.sources(area, "area") if i != c.id]
+                siblings.append({"area": graph.concepts[area].title,
+                                 "others": [p.summary() for p in parts]})
         missing_prereqs = [
             e for e in links["requires"]
             if not e["exists"] or e["level"] < 2
@@ -120,6 +127,8 @@ def register_concept_tools(
             "in_my_words": c.in_my_words,
             "mechanism": c.mechanism,
             "sections": c.sections,
+            "empty_sections": [h for h, _ in SECTIONS if not c.sections.get(h, "").strip()],
+            "same_area": siblings,
             "links": links,
             "required_by": _link_view(graph, graph.sources(c.id, "requires")),
             "contains": _link_view(graph, graph.sources(c.id, "area")),

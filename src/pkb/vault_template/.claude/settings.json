@@ -33,7 +33,9 @@
       "mcp__pkb__pkb_set_item_status",
       "mcp__pkb__pkb_record_language_review",
       "mcp__pkb__pkb_tidy",
-      "mcp__pkb__pkb_wrapup"
+      "mcp__pkb__pkb_wrapup",
+      "mcp__pkb__pkb_write_my_words",
+      "mcp__pkb__pkb_scaffold"
     ],
     "ask": [
       "mcp__pkb__pkb_create_scratchpad",

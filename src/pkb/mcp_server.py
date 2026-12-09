@@ -20,6 +20,7 @@ from pkb.history_tools import register_history_tools
 from pkb.language_tools import register_language_tools
 from pkb.tidy import register_tidy_tools
 from pkb.wrapup import register_wrapup_tools
+from pkb.notes_tools import register_note_tools
 from pkb.onboarding_tools import register_onboarding_tools
 from pkb.review_tools import register_review_tools
 from pkb.config import PKBConfig
@@ -40,8 +41,10 @@ SERVER_INSTRUCTIONS = """This server is a learner's personal knowledge base. Its
 understands, not that notes get written. The full contract is AGENTS.md in the vault.
 
 Rules:
-1. Never write the body of a concept note. The learner explains every concept in their
-   own words; drafting the explanation is the learning. Tools change frontmatter only.
+1. Never write your own explanation into a concept note: the learner explains every
+   concept in their own words; drafting it is the learning. Guide them with questions in
+   chat and save what they say with pkb_write_my_words (their words, read back, approved).
+   Outside material goes only through pkb_scaffold, marked as not theirs.
 2. No lecture before prediction. Before explaining something new, give two contrasting
    cases and ask for the learner's own prediction (pkb_create_scratchpad records it).
 3. Help in tiers: a hint at the governing principle, then a strategy, then where the
@@ -54,8 +57,12 @@ Rules:
 7. Don't suggest parked concepts. Offer next steps from pkb_frontier; never assign a path.
 8. Never edit 10-raw-sources/ or 50-reviews/ files directly.
 
+Levels: 1 "met" = taught or written about, not yet recalled on a later day; recall right
+after learning stays at 1. Mark a concept met after teaching it (pkb_set_level 1, inferred).
+
 Prompts: learn (a new concept), review (today's session), onboard (start an area),
-bridge (connect two distant concepts).
+bridge (connect two distant concepts), fill (write my notes with me), whats_else (what
+exists beyond what I've learned).
 """
 
 
@@ -642,7 +649,8 @@ def create_pkb_mcp_server(
                  **register_history_tools(mcp, vault_dir, history),
                  **register_language_tools(mcp, vault_dir, internal_dir, history),
                  **register_tidy_tools(mcp, vault_dir, history),
-                 **register_wrapup_tools(mcp, vault_dir, history)}
+                 **register_wrapup_tools(mcp, vault_dir, history),
+                 **register_note_tools(mcp, vault_dir, history)}
     for name, fn in tool_sets.items():
         setattr(mcp, name, fn)
         mcp.tools[name] = fn
@@ -667,8 +675,10 @@ def register_prompts(mcp: FastMCP) -> None:
             "to predict what happens and why. Record my prediction with pkb_create_scratchpad.\n"
             "4. Then help only in tiers: the governing principle, then a strategy, then where my reasoning "
             "breaks. No full answers or code until I've tried each tier.\n"
-            "5. At the end, ask me to write the note's 'In my words' and 'Mechanism' myself. Don't write them. "
-            "If my understanding moved, record the level with pkb_set_level and a reason."
+            "5. At the end, mark it met (pkb_set_level 1, inferred) if it was at 0. Then fill the note with me: "
+            "ask for 'In my words' and 'Mechanism' one at a time, let me answer in chat, read my words back, "
+            "and save them with pkb_write_my_words once I agree. Don't supply the content; hint in tiers if I'm "
+            "stuck. Don't test me on it today for level 2: tomorrow's recall is the real test."
         )
 
     @mcp.prompt(name="review", description="Run today's review session within the daily budget.")
@@ -694,6 +704,35 @@ def register_prompts(mcp: FastMCP) -> None:
             "pkb_record_review.\n"
             "3. Finish with pkb_frontier (what I'm ready for, goals first) and pkb_find_gaps. Offer options; "
             "don't assign a path."
+        )
+
+    @mcp.prompt(name="fill", description="Fill in my concept notes with me, in my words, in chat.")
+    def fill(concept: str = "") -> str:
+        start = (f"Start with {concept}: pkb_get_concept('{concept}')." if concept.strip() else
+                 "Find notes I've met but not written up: pkb_concept_map, then pkb_get_concept on "
+                 "concepts at level 1 or more whose empty_sections include 'In my words'. Offer me three.")
+        return (
+            f"Help me fill in my notes without opening Obsidian. {start}\n"
+            "For each empty section, one at a time: ask a question that makes me produce it (In my words: "
+            "what is it and what problem does it solve? Mechanism: how does it work underneath, in one "
+            "sentence with no jargon? Where I've used it: when did you meet it? Open questions: what's "
+            "still unclear?). Let me answer. If I'm stuck, hint in tiers; never give me the answer to copy. "
+            "Point out a gap or error with a question, and let me fix it. Then read my words back (typos "
+            "fixed, my phrasing kept) and save them with pkb_write_my_words(learner_confirmed=true) once I "
+            "agree. Skip any section I want to skip."
+        )
+
+    @mcp.prompt(name="whats_else", description="Show me what exists beyond what I've learned, marked as outside material.")
+    def whats_else(concept: str) -> str:
+        return (
+            f"I've learned {concept}, but I don't want to think it's all there is.\n"
+            f"1. pkb_get_concept('{concept}'): look at same_area and links.\n"
+            "2. Tell me briefly what else exists alongside it (other members of the family, the usual "
+            "alternative, the prerequisite I skipped) - a short list, one line each, with a source if you "
+            "have one. Ask which I want added.\n"
+            "3. Add the chosen ones with pkb_scaffold (relation sibling, area, contrasts, related or "
+            "prerequisite). They're marked as outside material, level 0. Don't teach them now, and don't "
+            "write in my sections. Show me the coverage it returns."
         )
 
     @mcp.prompt(name="bridge", description="Connect a concept to something distant that works the same way.")

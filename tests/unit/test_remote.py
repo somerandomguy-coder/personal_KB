@@ -90,9 +90,9 @@ async def test_client_name_is_the_actor_unless_pkb_actor_is_set(vault: Path, mon
 @pytest.mark.asyncio
 async def test_prompts_and_instructions_are_served(vault: Path):
     server = create_pkb_mcp_server(vault_path=vault, mock_projections=True)
-    assert "Never write the body of a concept note" in server.instructions
+    assert "Never write your own explanation into a concept note" in server.instructions
     async with Client(server) as c:
-        assert {p.name for p in await c.list_prompts()} == {"learn", "review", "onboard", "bridge"}
+        assert {p.name for p in await c.list_prompts()} == {"learn", "review", "onboard", "bridge", "fill", "whats_else"}
         tools = {t.name for t in await c.list_tools()}
         assert "pkb_review_session" in tools and "learn" not in tools
         text = (await c.get_prompt("learn", {"concept": "Raft"})).messages[0].content.text

@@ -161,6 +161,10 @@ class Concept:
     def in_my_words(self) -> str:
         return self.sections.get("In my words", "")
 
+    @property
+    def met_today(self) -> bool:
+        return str(self.frontmatter.get("met_on") or "") == today()
+
     def summary(self) -> dict[str, Any]:
         return {
             "id": self.id,
@@ -171,7 +175,13 @@ class Concept:
             "level_name": LEVELS[self.level_int],
             "level_source": self.level_source,
             "status": self.status,
+            **({"origin": "external"} if self.external else {}),
         }
+
+    @property
+    def external(self) -> bool:
+        """Added from outside material (pkb_scaffold), not something the learner brought."""
+        return str(self.frontmatter.get("origin", "")).strip() == "external"
 
 
 def parse_concept(text: str, rel_path: str) -> Concept:
@@ -435,14 +445,24 @@ def create_stub(vault_root: Path, title: str, domain: str, extra: Optional[dict[
     return path.relative_to(vault_root).as_posix()
 
 
+def today() -> str:
+    """Today's local date, ISO. One place, so tests can move the clock."""
+    return datetime.now().date().isoformat()
+
+
 def write_level(vault_root: Path, concept: "Concept", level: int, source: str, action: str, reason: str) -> None:
-    """Set a concept's level and source in its frontmatter and log the change."""
-    update_frontmatter(vault_root / concept.path, {
+    """Set a concept's level and source in its frontmatter and log the change.
+    The first time a concept reaches level 1 or more, `met_on` records the day."""
+    day = today()
+    updates: dict[str, Any] = {
         "level": level,
         "level_source": source,
-        "level_updated": datetime.now().date().isoformat(),
+        "level_updated": day,
         "tags": tags_with_level(concept.frontmatter.get("tags"), level),
-    })
+    }
+    if level >= 1 and not concept.frontmatter.get("met_on"):
+        updates["met_on"] = day
+    update_frontmatter(vault_root / concept.path, updates)
     append_log(
         vault_root, action,
         f"{as_link(concept.title)} {concept.level_int} ({concept.level_source}) → {level} ({LEVELS[level]}, {source})",

@@ -12,10 +12,12 @@ The primary objective of this knowledge base is **human cognitive mastery and co
 
 ## 2. The Inverted LLM Wiki Rule
 
-> **CRITICAL DIRECTIVE**: Agents **MUST NOT** write, draft, or edit the body of any concept note in `30-concepts/`. The body is the learner's own explanation.
+> **CRITICAL DIRECTIVE**: Agents **MUST NOT** write their own explanation into any concept note in `30-concepts/`. The learner's sections hold the learner's words only. An agent may type those words for them (`pkb_write_my_words`), and may add outside material only in the clearly marked section `pkb_scaffold` writes.
 
 1. **Human Authorship of Synthesis**: The learner writes every explanation in their own words: the "In my words" and "Mechanism" sections, examples, open questions. Drafting the explanation is the learning.
-2. **Agents own the plumbing, the learner owns the words**: Agents maintain the concept map (which concepts exist, how they link, the learner's level) through the `pkb_*` concept tools, which change frontmatter only. Agents never hand-edit concept files.
+2. **Agents own the plumbing, the learner owns the words**: Agents maintain the concept map (which concepts exist, how they link, the learner's level) through the `pkb_*` concept tools. Agents never hand-edit concept files.
+   - **Guided writing**: when the learner would rather not open the note, ask questions that make them produce each section, let them answer in chat, read their words back (typos fixed, phrasing kept) and save them with `pkb_write_my_words(learner_confirmed=true)` once they agree. If they're stuck, hint in tiers (section 3); never hand them text to approve.
+   - **Outside material**: to show what exists beyond what they've learned (rolling and blue-green aren't the only deployment strategies), add it with `pkb_scaffold`: stubs tagged `origin/external`, a short summary under `## From outside (not my words)`, at level 0. Say it's outside material; don't teach it unasked.
 3. **AI Permitted Role**:
    - The AI may create empty concept stubs, link concepts, and record levels (section 4).
    - The AI may suggest candidate links, structural analogies, and flashcards.
@@ -64,8 +66,8 @@ level_source: verified            # claimed | inferred | verified
 status: active                    # active | parked
 ---
 # Docker
-## In my words        <- learner only
-## Mechanism          <- learner only: one sentence, no domain words
+## In my words        <- learner's words only (they type it, or pkb_write_my_words)
+## Mechanism          <- learner's words only: one sentence, no domain words
 ## Where I've used it
 ## Open questions
 ```
@@ -74,7 +76,7 @@ status: active                    # active | parked
 | Level | Name | The learner can... |
 |---|---|---|
 | 0 | unknown | — |
-| 1 | heard of | recognise the name and its rough category |
+| 1 | met | has been taught it or written about it, but hasn't yet recalled it on a later day |
 | 2 | remember | say what it is and its key parts, unaided |
 | 3 | use | apply it to a typical case |
 | 4 | know why | explain the problem it solves, trade-offs, when not to use it |
@@ -82,10 +84,13 @@ status: active                    # active | parked
 
 - Record levels honestly with `pkb_set_level`: `claimed` = the learner says so; `inferred` = deduced (passing Kubernetes at level 3 implies its prerequisites are at least level 2); `verified` = the learner answered a question at that level without help. Put the evidence in `reason`.
 - Self-assessment is unreliable. Prefer one quick check question over taking a claim at face value.
+- **Level 1 is "met".** After teaching a concept at level 0, mark it with `pkb_set_level(c, 1, "inferred", reason)`; `pkb_write_my_words` does this itself. Recall right after learning is short-term, so a probe on a concept met today, or at level 0, gives level 1 at most. Level 2 comes from recall on a later day: the session queues a `first_recall` for concepts met earlier and never probed. If the learner knew the concept before today (from work, say), pass `knew_before=true` to `pkb_record_review`.
 
 ### 4.2 Using the map while teaching
 - **Before teaching a concept**, call `pkb_get_concept`. If `prerequisites_not_yet_known` is not empty, check those first with one quick question each. Offer to cover a gap; don't force a path.
-- **Mapping a new area**: create concepts and links with `pkb_upsert_concept(..., create_missing=true)`, as stubs. Never fill in the learner's sections.
+- **Mapping a new area**: create concepts and links with `pkb_upsert_concept(..., create_missing=true)`, as stubs. Never put your words in the learner's sections.
+- **"What else is there?"**: `pkb_get_concept` returns `same_area` (other concepts under the same area, with levels and `origin`). When the learner has met only part of a family, offer to add the rest with `pkb_scaffold` (marked as outside material). Ask before adding more than a handful.
+- **Filling notes**: `pkb_get_concept` returns `empty_sections`. When the learner says "fill in the blanks" or "test me" on a note that's empty, guide them through it and save their words with `pkb_write_my_words`. After a review answer that explains the concept well, offer to save it as their *In my words*.
 - **Parked** concepts and areas (`status: parked`) are ones the learner isn't pursuing now. Don't suggest them.
 - Every map change needs a `reason`. Changes are logged in `00-index/log.md`.
 
@@ -162,7 +167,7 @@ Agents must respect the following read/write boundaries across the vault topolog
 | `00-index/` | AI Agent | Allow | Allow | Agent-maintained domain catalogs, indexes, and logs |
 | `10-raw-sources/` | Human | Allow | **Deny** | Immutable primary sources, papers, PDFs, books, assets |
 | `20-scratchpad-pretests/` | Human | Allow | Ask | Pretest hypotheses and exploratory scratchpads |
-| `30-concepts/` | Human (body) / Agent (frontmatter) | Allow | Concept tools only | Body: learner only; agents may append critique via `pkb_append_critique`. Frontmatter: `pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level` |
+| `30-concepts/` | Human (body) / Agent (frontmatter) | Allow | Concept tools only | Body: the learner's words (typed by them, or saved from chat with `pkb_write_my_words`); outside material only under `## From outside (not my words)` via `pkb_scaffold`; critique via `pkb_append_critique`. Frontmatter: `pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level` |
 | `34-sentences/` | Human (sentences) / Agent (via tools) | Allow | Language tools only | One note per source; each line one captured sentence, saved verbatim by `pkb_capture` |
 | `35-language/` | Human (body) / Agent (frontmatter) | Allow | Language tools only | One note per collected word, character or chengyu. Body (`## My notes`): learner only |
 | `40-syntheses-and-reviews/` | AI Agent | Allow | Allow | Linting reports, analogy audits, staged flashcards |
@@ -188,7 +193,7 @@ Agents interface with the vault via the following FastMCP tools:
 12. `pkb_link(source, relation, target, reason, create_missing)` / `pkb_unlink(source, relation, target, reason)`: Add or remove one link (`requires`, `area`, `related`, `contrasts`). Prerequisite cycles are rejected.
 13. `pkb_set_level(concept, level, source, reason)`: Record the learner's level (section 4.1).
 14. `pkb_review_session(minutes)`: Today's review queue (section 4.3). `minutes` defaults to what is left of the daily budget.
-15. `pkb_record_review(concept, probe_level, probe, answer, grade, feedback, confident, minutes)`: Record an answer; schedules the next review, updates the level, credits prerequisites.
+15. `pkb_record_review(concept, probe_level, probe, answer, grade, feedback, confident, minutes, knew_before)`: Record an answer; schedules the next review, updates the level, credits prerequisites. A concept met today (or at level 0) reaches level 1 at most, unless `knew_before`.
 16. `pkb_override_review(concept, review_id, grade, reason)`: Change the grade of a concept's latest probe; undoes and reapplies its effects.
 17. `pkb_record_bridge(concept, other, prompt, answer, grade, feedback)`: Record a bridge answer.
 18. `pkb_review_history(concept, limit)`: Past probes with grades, and the current schedule (retention, next due).
@@ -210,6 +215,8 @@ Agents interface with the vault via the following FastMCP tools:
 34. `pkb_tidy(area)`: Cleanup proposals (duplicates, unfiled concepts, stale stubs, doubtful prerequisites, Chinese confusions), each with the tool call that applies it. Changes nothing.
 35. `pkb_merge_concepts(keep, merge, reason)`: Merge a duplicate concept into another. Ask the learner first; the merged note's text stays for them to fold in.
 36. `pkb_wrapup(since, until, days, format)`: What the learner did between two dates (Markdown or JSON): explanations in their own words, new concepts, levels, pretests, reviews, Chinese, open questions.
+37. `pkb_write_my_words(concept, section, text, learner_confirmed, reason, mode)`: Save the learner's own words, said in chat, into In my words, Mechanism, Where I've used it or Open questions. Only after reading them back and the learner agreeing. Sets a level-0 concept to 1 (met).
+38. `pkb_scaffold(anchor, items, relation, reason, source)`: Add outside material around a concept (`relation`: area, sibling, related, contrasts, prerequisite): stubs tagged `origin/external` with a short summary and source under `## From outside (not my words)`. Returns how many of the family the learner has met.
 
 ---
 

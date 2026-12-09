@@ -53,10 +53,12 @@ def register_review_tools(
 
     def _apply(
         graph: ConceptGraph, store: ReviewStore, c: Concept, probe_level: int, grade: str,
-        retention_before: Optional[float], probe_id: str, reason: str,
+        retention_before: Optional[float], probe_id: str, reason: str, knew_before: bool = False,
     ) -> dict[str, Any]:
         """Apply a probe's grade to the map: level change, implicit credit, inferred prerequisites."""
-        new_level, new_source, why = level_outcome(c.level_int, c.level_source, probe_level, grade, retention_before)
+        fresh = c.met_today or (c.level_int == 0 and not knew_before)
+        new_level, new_source, why = level_outcome(c.level_int, c.level_source, probe_level, grade,
+                                                   retention_before, fresh=fresh)
         if (new_level, new_source) != (c.level_int, c.level_source):
             _set_level(c, new_level, new_source, "review.level", f"{why}. {reason}")
 
@@ -138,10 +140,14 @@ def register_review_tools(
         feedback: str,
         confident: Optional[bool] = None,
         minutes: Optional[float] = None,
+        knew_before: bool = False,
     ) -> dict[str, Any]:
         """Record the learner's answer to a probe and apply the grade: schedules the next
         review (FSRS) and updates the level. Passing a level-3+ probe gives credit to the
         prerequisites it used; failing lists prerequisites worth one quick check.
+
+        A concept met today (or at level 0) only reaches level 1 ("met"): recall right
+        after learning is short-term. Level 2 comes from recall on a later day.
 
         Args:
             concept: Concept title, alias, or [[link]].
@@ -153,6 +159,8 @@ def register_review_tools(
             confident: Whether the learner said they were sure. A confident wrong answer is
                 flagged: those are the errors most worth correcting.
             minutes: Time spent, if known.
+            knew_before: The learner knew this before today (e.g. from work), so a pass
+                on a level-0 concept counts at the probed level.
         """
         if probe_level not in (2, 3, 4, 5) or isinstance(probe_level, bool):
             raise ValueError("probe_level must be 2-5 (level 1 needs no probe)")
@@ -172,9 +180,10 @@ def register_review_tools(
             "minutes": minutes if minutes is not None else PROBE_MINUTES[probe_level],
             "retention_before": None if retention_before is None else round(retention_before, 4),
             "prior_level": c.level_int, "prior_source": c.level_source,
+            **({"knew_before": True} if knew_before else {}),
         })
         outcome = _apply(graph, store, c, probe_level, grade, retention_before, event["id"],
-                         f"probe {event['id']}: {probe[:80]}")
+                         f"probe {event['id']}: {probe[:80]}", knew_before)
         store.append(c.id, {
             "ts": event["ts"], "kind": "outcome", "of": event["id"],
             "new_level": outcome["new_level"], "new_source": outcome["new_source"],
@@ -238,7 +247,7 @@ def register_review_tools(
         graph = ConceptGraph.load(vault_dir)
         c = graph.get(c.id)
         outcome = _apply(graph, store, c, probe["level"], grade, probe.get("retention_before"), review_id,
-                         f"override of probe {review_id}: {reason}")
+                         f"override of probe {review_id}: {reason}", bool(probe.get("knew_before")))
         store.append(c.id, {
             "ts": reviews.now_utc().isoformat(), "kind": "override", "of": review_id,
             "grade": grade, "reason": reason,

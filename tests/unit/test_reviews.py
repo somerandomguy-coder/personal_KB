@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from pkb import reviews
+from pkb import concepts, reviews
 from pkb.concepts import CONCEPTS_DIR, ConceptGraph
 from pkb.mcp_server import create_pkb_mcp_server
 from pkb.reviews import REVIEWS_DIR, ReviewStore, build_session, level_outcome
@@ -31,6 +31,7 @@ class Clock:
 def clock(monkeypatch) -> Clock:
     c = Clock(T0)
     monkeypatch.setattr(reviews, "now_utc", c)
+    monkeypatch.setattr(concepts, "today", lambda: c.now.astimezone().date().isoformat())
     return c
 
 
@@ -110,7 +111,8 @@ async def test_confident_error_and_prerequisite_check(server, vault: Path, clock
 
 @pytest.mark.asyncio
 async def test_implicit_credit_flows_to_prerequisites(server, vault: Path, clock: Clock):
-    await server.pkb_record_review("Docker", 2, "What is an image?", "A layered filesystem snapshot", "good", "ok")
+    await server.pkb_record_review("Docker", 2, "What is an image?", "A layered filesystem snapshot", "good", "ok",
+                                   knew_before=True)
     store = ReviewStore(vault)
     first_due = store.stats("docker").due
 
@@ -131,7 +133,7 @@ async def test_implicit_credit_flows_to_prerequisites(server, vault: Path, clock
 
 @pytest.mark.asyncio
 async def test_override_undoes_and_reapplies(server, vault: Path, clock: Clock):
-    await server.pkb_record_review("Docker", 2, "What is an image?", "A snapshot", "good", "ok")
+    await server.pkb_record_review("Docker", 2, "What is an image?", "A snapshot", "good", "ok", knew_before=True)
     clock.advance(10)
     await server.pkb_set_level("Kubernetes", 2, "verified", reason="r")
     res = await server.pkb_record_review("Kubernetes", 3, "Deploy two replicas.", "A Deployment", "good", "ok")
@@ -169,8 +171,8 @@ async def test_session_ranks_due_verifies_claims_and_levels_up(server, vault: Pa
     await server.pkb_set_level("Spacing effect", 3, "claimed", reason="says so")
     await server.pkb_set_level("Helm", 2, "claimed", reason="says so")
     await server.pkb_set_level("Linux processes", 2, "verified", reason="r")
-    await server.pkb_record_review("Docker", 2, "What is an image?", "A snapshot", "good", "ok")
-    await server.pkb_record_review("Deployment", 2, "What is deployment?", "Shipping code", "easy", "ok")
+    await server.pkb_record_review("Docker", 2, "What is an image?", "A snapshot", "good", "ok", knew_before=True)
+    await server.pkb_record_review("Deployment", 2, "What is deployment?", "Shipping code", "easy", "ok", knew_before=True)
 
     clock.advance(1)
     s = build_session(ConceptGraph.load(vault), ReviewStore(vault), minutes=15)
@@ -245,7 +247,7 @@ async def test_record_bridge_and_daily_budget(server, vault: Path):
 
 @pytest.mark.asyncio
 async def test_concept_views_and_lint_include_reviews(server, vault: Path, clock: Clock):
-    await server.pkb_record_review("Docker", 2, "What is an image?", "A snapshot", "good", "ok")
+    await server.pkb_record_review("Docker", 2, "What is an image?", "A snapshot", "good", "ok", knew_before=True)
     d = await server.pkb_get_concept("Docker")
     assert d["review"]["reviews"] == 1 and d["review"]["retention"] == 1.0
     m = await server.pkb_concept_map()

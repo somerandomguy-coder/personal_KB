@@ -58,7 +58,7 @@ def concept_map_data(vault: Path, hist: Optional[History] = None, at: Optional[s
         nodes.append({
             "id": c.id, "title": c.title, "path": c.path, "domain": c.domain,
             "level": c.level_int, "level_name": LEVELS[c.level_int], "level_source": c.level_source,
-            "status": c.status, "parked": is_parked(graph, c.id), "goal": is_goal(c),
+            "status": c.status, "parked": is_parked(graph, c.id), "goal": is_goal(c), "external": c.external,
             "retention": None if stats is None else round(stats.retention, 3),
             "due": None if stats is None else stats.due.isoformat(timespec="minutes"),
             "frontier": c.id in ready,

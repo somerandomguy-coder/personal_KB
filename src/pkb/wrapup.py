@@ -70,8 +70,10 @@ def wrapup(vault: Path, start: date, end: date, hist: Optional[History] = None) 
         if c is not None and c.in_my_words.strip():
             explained.append({"concept": title, "in_my_words": _excerpt(c.in_my_words),
                               "mechanism": _excerpt(c.mechanism)})
+    new_titles = digest.get("new_concepts", [])
     report["concepts"] = {
-        "new": digest.get("new_concepts", []),
+        "new": [t for t in new_titles if not (t in titles and titles[t].external)],
+        "extra_material": [t for t in new_titles if t in titles and titles[t].external],
         "levels_up": digest.get("levels_up", []),
         "levels_down": digest.get("levels_down", []),
         "explained": explained,
@@ -183,6 +185,7 @@ def render_markdown(r: dict[str, Any], vault_name: str = "") -> str:
         f"- **{e['concept']}**: {e['in_my_words']}" + (f"\n  - Mechanism: {e['mechanism']}" if e["mechanism"] else "")
         for e in c["explained"]])
     section("New concepts", [f"- {t}" for t in c["new"]])
+    section("Added as outside material (not learned yet)", [f"- {t}" for t in c.get("extra_material", [])])
     section("Level changes", [f"- ↑ {x}" for x in c["levels_up"]] + [f"- ↓ {x}" for x in c["levels_down"]])
     section("Predictions made before learning", [f"- {p}" for p in r["pretests"]])
     if rv["probes"]:

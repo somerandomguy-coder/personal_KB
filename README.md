@@ -41,11 +41,32 @@ What the vault provides:
 
 ## The concept map
 
-Each concept is one note in `30-concepts/`. The frontmatter is the map: `domain`, `area` (the bigger picture it belongs to), `requires` (prerequisites), `related`, `contrasts`, your `level` from 0 (unknown) to 5 (deep), how that level was established (`claimed`, `inferred` or `verified`), and `status` (`active` or `parked`). The body (`In my words`, `Mechanism`, `Where I've used it`, `Open questions`) is yours: agents never write it.
+Each concept is one note in `30-concepts/`. The frontmatter is the map: `domain`, `area` (the bigger picture it belongs to), `requires` (prerequisites), `related`, `contrasts`, your `level` from 0 (unknown) to 5 (deep), how that level was established (`claimed`, `inferred` or `verified`), and `status` (`active` or `parked`). The body (`In my words`, `Mechanism`, `Where I've used it`, `Open questions`) is yours: agents never put their own words there.
 
 Agents change the map only through the concept tools (`pkb_upsert_concept`, `pkb_link`, `pkb_unlink`, `pkb_set_level`). Every change needs a reason and is logged in `00-index/log.md`. Before teaching, an agent calls `pkb_get_concept` to see which prerequisites you don't know yet. See section 4 of [AGENTS.md](src/pkb/vault_template/AGENTS.md).
 
 The vault is still plain Markdown, so Obsidian's graph view shows the same links.
+
+### Filling notes in chat
+
+You don't have to open Obsidian to write your notes. Say "fill in my notes" (the `fill` prompt), or "fill in Rolling update". The agent asks one question per empty section: what is it and what problem does it solve; how does it work underneath; where have you met it; what's still unclear. You answer in chat. If you're stuck it hints, but it never hands you an answer to approve. It reads your words back, typos fixed and your phrasing kept, and saves them once you agree (`pkb_write_my_words`). Each save is a commit marked `Pkb-Author: learner`.
+
+### "What else is there?"
+
+Learning two deployment strategies can make it look like there are only two. Ask "what else is there besides rolling updates?" (the `whats_else` prompt). The agent lists the rest of the family and adds the ones you pick (`pkb_scaffold`). They come in as level-0 stubs tagged `origin/external`, with a short summary and source under **From outside (not my words)**, so you always know what you learned and what was added for you. Your own sections stay empty for you. The concept map draws them with a dotted outline, and wrap-ups list them apart from what you learned.
+
+### Levels
+
+| Level | Means |
+|---|---|
+| 0 unknown | on the map, not met yet |
+| 1 met | taught it, or written about it; not yet recalled on a later day |
+| 2 remember | recalled it unaided, on a later day |
+| 3 use | applied it to a typical case |
+| 4 know why | trade-offs, when not to use it |
+| 5 deep | how it works inside; predicts new cases |
+
+Recall right after learning is short-term memory. So a question passed on the day you met a concept keeps it at 1, and the next day's session asks you again (`first_recall`) for level 2. If you knew something long before it entered the vault, the agent says so (`knew_before`) and the answer counts in full.
 
 ## Onboarding: "do you know X?"
 

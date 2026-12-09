@@ -281,10 +281,14 @@ class ReviewStore:
 # ------------------------------------------------------------------------------
 
 def level_outcome(
-    current: int, source: str, probe_level: int, grade: str, retention_before: Optional[float]
+    current: int, source: str, probe_level: int, grade: str, retention_before: Optional[float],
+    fresh: bool = False,
 ) -> tuple[int, str, str]:
     """New (level, source) after a probe, and a short explanation.
 
+    - Fresh (met today, or never met and not known from before): recalling it right
+      after learning shows level 1, "met". Level 2 needs recall on a later day.
+    - Fail on a concept at level 0: it is now met (the correction introduces it).
     - Pass above the current level: level up to the probed level, verified.
     - Pass at the current level: the level is now verified.
     - Fail at or below the current level: an unverified level (claimed or inferred)
@@ -293,6 +297,11 @@ def level_outcome(
       the concept back soon.
     - Fail above the current level: nothing changes. It was a stretch.
     """
+    if fresh and current <= 1 and probe_level >= 2:
+        if grade in PASSING:
+            return 1, "verified", ("met: recalled right after learning. Recall it again on "
+                                   "another day for level 2")
+        return 1, "inferred", "met: missed it, and the correction is the introduction"
     if grade in PASSING:
         if probe_level > current:
             return probe_level, "verified", f"level up: passed a level-{probe_level} probe"
@@ -300,6 +309,8 @@ def level_outcome(
             return current, "verified", "level confirmed"
         return current, source, "passed a probe below the current level"
     if probe_level > current:
+        if current == 0:
+            return 1, "inferred", "met: missed it, and the correction is the introduction"
         return current, source, "not there yet: failed a probe above the current level"
     if source != "verified":
         new = min(current, probe_level - 1)
@@ -460,6 +471,13 @@ def build_session(
         if stats is not None and stats.due <= now:
             due.append(_item(graph, c, "review", probe_level_for(c), "due for review",
                              stats, (1 - stats.retention) * weight))
+        elif stats is None and c.level_int == 1 and not parked and not c.met_today:
+            met = c.frontmatter.get("met_on")
+            unverified.append(_item(
+                graph, c, "first_recall", 2,
+                f"met{' on ' + str(met) if met else ''}, never recalled since: first recall for level 2",
+                None, 0.6 * weight,
+            ))
         elif stats is None and c.level_int >= 2 and not parked:
             unverified.append(_item(
                 graph, c, "verify", probe_level_for(c),
@@ -467,7 +485,7 @@ def build_session(
                 None, 0.5 * weight * (1.0 if c.level_source == "claimed" else 0.8),
             ))
         elif (
-            stats is not None and not parked and c.level_int < 5
+            stats is not None and not parked and c.level_int < 5 and not c.met_today
             and stats.retention >= LEVEL_UP_RETENTION and stats.last_grade in PASSING
             and all(
                 t is not None and graph.concepts[t].level_int >= 2
