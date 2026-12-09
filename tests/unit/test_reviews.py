@@ -144,7 +144,7 @@ async def test_override_undoes_and_reapplies(server, vault: Path, clock: Clock):
     over = await server.pkb_override_review("Kubernetes", rid, "again", reason="I looked it up")
     assert over["changed"] and set(over["undone"]) == {"Kubernetes", "Linux processes"}
     assert level(vault, "Kubernetes") == (2, "verified")          # failed above the restored level: unchanged
-    assert level(vault, "Linux processes") == (0, "claimed")      # inference undone
+    assert level(vault, "Linux processes") == (0, "unassessed")   # inference undone
     assert ReviewStore(vault).stats("docker").reviews == 1       # implicit credit no longer counts
 
     # Back to good: credit counts again without a duplicate event

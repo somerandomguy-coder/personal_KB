@@ -72,10 +72,12 @@ Recall right after learning is short-term memory. So a question passed on the da
 
 Ask your agent to "map out Kubernetes" or "find out what I know about deployment" (the `onboarding` skill):
 
-1. It lays out the area as empty concept stubs (`pkb_map_area`) with honest `requires` links.
+1. It lays out the area as empty concept stubs (`pkb_map_area`) with honest `requires` links, and asks what the area builds on from outside itself: its **foundations** (Kubernetes: containers, Linux networking, YAML). If none are given, it warns you, because gaps in your foundations can't be found against an empty map.
 2. It asks how well you know a concept (never heard of it, heard of it, could say what it is, can use it, know why, could teach it), starting with hubs. Each answer settles others: if you can use Kubernetes, Docker is assumed known; if you've never heard of Docker, Kubernetes isn't asked. This follows Knowledge Space Theory, the theory behind ALEKS, so an area takes 10-25 questions, not one per concept.
 3. Some claims get one quick check question. How often depends on how well your claims have matched your answers so far.
 4. It ends with what you're ready to learn (`pkb_frontier`: concepts whose prerequisites you know, with your goals first) and any gaps (`pkb_find_gaps`). You choose; there's no fixed path. Park an area and it stops being suggested.
+
+Foundations are checked during reviews too. When an answer shows a misconception about something underneath ("a pod is simply a docker container"), the agent records it, even if the grade was only "hard". It then checks that foundation next, and offers to map it as a prerequisite if it isn't one yet. New stubs are `unassessed` until someone asks you about them, so they never count as claims in your calibration.
 
 To start from a [roadmap.sh](https://roadmap.sh) map instead, run `pkb import-roadmap docker` in your vault. Only topic names and how they nest are imported; the roadmap's order doesn't become prerequisites. roadmap.sh's licence allows personal use only, so the importer writes only into your vault and refuses to write into this repository.
 

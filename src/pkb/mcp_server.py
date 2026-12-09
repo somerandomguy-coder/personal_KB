@@ -698,7 +698,8 @@ def register_prompts(mcp: FastMCP) -> None:
         return (
             f"I'm starting on {area}.\n"
             "1. If the area isn't mapped, lay it out with pkb_map_area as stubs; keep `requires` honest "
-            "(can't use this without that). Show me the map and let me correct it.\n"
+            "(can't use this without that). Ask me what it builds on from outside itself and pass those as "
+            "foundations. Show me the map and let me correct it.\n"
             "2. Place me: loop pkb_placement_next, ask its question, record my answer with "
             "pkb_placement_claim. When a claim returns check_now, ask one probe and record it with "
             "pkb_record_review.\n"

@@ -25,6 +25,7 @@ from pkb.onboarding import (
     PlacementLog,
     calibration,
     find_gaps,
+    foundations as area_foundations,
     frontier,
     implied_by_claim,
     placement_candidates,
@@ -80,6 +81,7 @@ def register_onboarding_tools(
         reason: str,
         domain: Optional[str] = None,
         parent: Optional[str] = None,
+        foundations: Optional[list[str]] = None,
     ) -> dict[str, Any]:
         """Lay out the concepts of an area in one call, as empty stubs: the map of a topic the
         learner is starting on ("map out Kubernetes"). Existing concepts are reused and get
@@ -97,6 +99,9 @@ def register_onboarding_tools(
             reason: Why this map is being made; recorded in the vault log.
             domain: programming-ai, psychology-philosophy, languages, or general.
             parent: An area this area belongs to, if any.
+            foundations: What the area builds on from outside itself (Kubernetes: containers,
+                Linux networking, YAML). The area concept requires each; missing ones become
+                stubs. Without any, the result warns: gaps in foundations can't be found.
         """
         if not reason.strip():
             raise ValueError("reason is required")
@@ -112,6 +117,14 @@ def register_onboarding_tools(
         graph = ConceptGraph.load(vault_dir)
         area_id = graph.resolve(area)
         effective_domain = domain or (graph.concepts[area_id].domain if area_id else "general")
+        if foundations:
+            # The area itself requires its foundations; they stay outside the area.
+            concepts = [*concepts]
+            own = next((i for i in concepts if _key(i["title"]) == _key(area)), None)
+            if own is None:
+                concepts.append({"title": area, "area": parent or None, "requires": list(foundations)})
+            else:
+                own["requires"] = [*(own.get("requires") or []), *foundations]
 
         # Map every name to one key: an existing id, or the new title's lower-case form.
         def ident(name: str) -> str:
@@ -198,9 +211,19 @@ def register_onboarding_tools(
         touched = [ids[k] for k in ids if k not in graph.concepts] + [g.resolve(t) or t for t in updated]
         hist.commit("map.area", f"map area {area_id}: {len(created)} created, {len(updated)} updated",
                     reason, [area_id, *touched])
-        lint = [i.message for i in ConceptGraph.load(vault_dir).lint() if i.severity != "info"]
-        return {"area": g.concepts[area_id].title, "created": created, "updated": updated,
-                "prerequisite_stubs_outside_area": outside, "lint": lint}
+        final = ConceptGraph.load(vault_dir)
+        lint = [i.message for i in final.lint() if i.severity != "info"]
+        result = {"area": g.concepts[area_id].title, "created": created, "updated": updated,
+                  "prerequisite_stubs_outside_area": outside, "lint": lint}
+        found = area_foundations(final, area_id)
+        result["foundations"] = [f["concept"] for f in found["foundations"]]
+        if not found["mapped"]:
+            result["foundations_warning"] = (
+                f"{found['area']} requires nothing outside itself. Is that right? Most areas build on "
+                "something (Kubernetes: containers, Linux networking, YAML). Ask the learner what it "
+                "builds on, then call pkb_map_area again with foundations=[...]. Without them, gaps "
+                "in the foundations can't be found.")
+        return result
 
     @mcp.tool()
     async def pkb_placement_next(area: str, max_questions: int = MAX_PLACEMENT_QUESTIONS) -> dict[str, Any]:
@@ -325,7 +348,21 @@ def register_onboarding_tools(
         """
         graph = ConceptGraph.load(vault_dir)
         area_id = graph.get(area).id if area else None
-        return {"gaps": find_gaps(graph, area_id), "calibration": calibration(ReviewStore(vault_dir))}
+        result: dict[str, Any] = {"gaps": find_gaps(graph, area_id), "calibration": calibration(ReviewStore(vault_dir))}
+        if area_id:
+            result["foundations"] = area_foundations(graph, area_id)
+        else:
+            tops = [cid for cid, c in graph.concepts.items()
+                    if graph.sources(cid, "area") and not any(t for _, t in graph.targets(c, "area"))]
+            unmapped = [graph.concepts[a].title for a in sorted(tops) if not area_foundations(graph, a)["mapped"]]
+            if unmapped:
+                result["areas_without_foundations"] = unmapped
+                result["warning"] = ("These areas have no foundations mapped, so their prerequisite gaps "
+                                     "can't be checked: " + ", ".join(unmapped) + ". Call pkb_find_gaps(area) "
+                                     "for details.")
+        if not result["gaps"] and (result.get("warning") or result.get("foundations", {}).get("warning")):
+            result["message"] = "No gaps found, but only because some foundations aren't mapped. See warning."
+        return result
 
     return {
         "pkb_map_area": pkb_map_area,

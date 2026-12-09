@@ -140,7 +140,7 @@ async def test_find_gaps(server, vault: Path):
     await server.pkb_set_level("Git", 3, "claimed", reason="r")
     gaps = (await server.pkb_find_gaps("Deployment"))["gaps"]
     kinds = {(g["kind"], g["concept"]) for g in gaps}
-    assert ("prerequisite", "Kubernetes") in kinds
+    assert ("unchecked_foundation", "Kubernetes") in kinds  # Docker was never asked about
     assert ("sibling", "Docker") in kinds and ("sibling", "CI pipelines") in kinds
     # 3 of Deployment's 5 parts are known at level 3, the area itself isn't
     assert any(g["kind"] == "big_picture" and g["concept"] == "Deployment" and g["probe_level"] == 4

@@ -46,7 +46,8 @@ LEVELS: dict[int, str] = {
     4: "know why",
     5: "deep",
 }
-LEVEL_SOURCES: tuple[str, ...] = ("claimed", "inferred", "verified")
+# unassessed: never asked about (a new stub). claimed: the learner said so.
+LEVEL_SOURCES: tuple[str, ...] = ("unassessed", "claimed", "inferred", "verified")
 STATUSES: tuple[str, ...] = ("active", "parked")
 
 # Body sections a new concept starts with. Only the learner writes in them.
@@ -184,6 +185,15 @@ class Concept:
         return str(self.frontmatter.get("origin", "")).strip() == "external"
 
 
+def _level_source(frontmatter: dict[str, Any], level: Any) -> Any:
+    """The stored source, except that an untouched level-0 stub from before "unassessed"
+    existed (claimed, never updated) reads as unassessed: nobody claimed anything."""
+    source = frontmatter.get("level_source", "claimed")
+    if source == "claimed" and level in (0, None) and "level_updated" not in frontmatter:
+        return "unassessed"
+    return source
+
+
 def parse_concept(text: str, rel_path: str) -> Concept:
     frontmatter, body = split_frontmatter(text)
     stem = Path(rel_path).stem
@@ -198,7 +208,7 @@ def parse_concept(text: str, rel_path: str) -> Concept:
         aliases=_as_list(frontmatter.get("aliases")),
         links={rel: [link_target(v) for v in _as_list(frontmatter.get(rel))] for rel in RELATIONS},
         level=level,
-        level_source=frontmatter.get("level_source", "claimed"),
+        level_source=_level_source(frontmatter, level),
         status=frontmatter.get("status", "active"),
         sections=parse_sections(body),
         frontmatter=frontmatter,
@@ -435,7 +445,7 @@ def create_stub(vault_root: Path, title: str, domain: str, extra: Optional[dict[
         "title": title,
         "domain": domain,
         "level": 0,
-        "level_source": "claimed",
+        "level_source": "unassessed",
         "status": "active",
     }
     frontmatter.update(extra or {})

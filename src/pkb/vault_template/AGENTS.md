@@ -62,7 +62,7 @@ requires: ["[[Linux processes]]"] # prerequisites
 related: ["[[Kubernetes]]"]
 contrasts: ["[[Virtual machines]]"]
 level: 2                          # 0-5, below
-level_source: verified            # claimed | inferred | verified
+level_source: verified            # unassessed | claimed | inferred | verified
 status: active                    # active | parked
 ---
 # Docker
@@ -82,7 +82,7 @@ status: active                    # active | parked
 | 4 | know why | explain the problem it solves, trade-offs, when not to use it |
 | 5 | deep | explain how it works inside, predict new cases, connect it to other domains |
 
-- Record levels honestly with `pkb_set_level`: `claimed` = the learner says so; `inferred` = deduced (passing Kubernetes at level 3 implies its prerequisites are at least level 2); `verified` = the learner answered a question at that level without help. Put the evidence in `reason`.
+- Record levels honestly with `pkb_set_level`: `unassessed` = nobody has asked yet (new stubs); `claimed` = the learner says so; `inferred` = deduced (passing Kubernetes at level 3 implies its prerequisites are at least level 2); `verified` = the learner answered a question at that level without help. Put the evidence in `reason`.
 - Self-assessment is unreliable. Prefer one quick check question over taking a claim at face value.
 - **Level 1 is "met".** After teaching a concept at level 0, mark it with `pkb_set_level(c, 1, "inferred", reason)`; `pkb_write_my_words` does this itself. Recall right after learning is short-term, so a probe on a concept met today, or at level 0, gives level 1 at most. Level 2 comes from recall on a later day: the session queues a `first_recall` for concepts met earlier and never probed. If the learner knew the concept before today (from work, say), pass `knew_before=true` to `pkb_record_review`.
 
@@ -100,7 +100,7 @@ A review is a **probe**: one question aimed at a concept *and a level* (section 
 1. Start with `pkb_review_session()`. It returns a short queue within the learner's daily budget (15 minutes): concepts due for review, level claims never checked, about one level-up probe, and one bridge between distant concepts. Follow its `how_to_run`.
 2. Write each probe yourself from the item's `probe_guide`. Show nothing first: no note, no hints. Ask how sure they are before grading.
 3. Grade honestly: `again` (wrong or blank), `hard` (right with big gaps or help), `good`, `easy`. Record it with `pkb_record_review`, the answer verbatim. The grade applies immediately: it schedules the next review (FSRS) and moves the level up or down. If the learner disagrees, use `pkb_override_review`.
-4. Act on the result: a `confident_error` deserves a vivid correction; `check_prerequisites` lists what to probe next after a miss; if the answer shows the note is wrong or thin, ask the learner to fix it in their own words.
+4. Act on the result: a `confident_error` deserves a vivid correction; `check_prerequisites` lists what to probe next after a miss or a `hard`. When an answer shows a misconception about a foundation, whatever the grade ("a pod is simply a docker container" → Docker), pass `misconception_about=["Docker"]`: it goes first in the checks, and `suggest_links` offers to map it as a prerequisite if it isn't yet; if the answer shows the note is wrong or thin, ask the learner to fix it in their own words.
 5. For a bridge item, ask how the two concepts share a mechanism and where the analogy breaks; record it with `pkb_record_bridge`. If it holds, offer to link them (`related`).
 - Never set a level above 1 from a claim alone when a probe is possible: probes are how levels become `verified`.
 - Nothing piles up: past the daily budget, due items simply wait. Only go further when the learner asks.
@@ -108,10 +108,11 @@ A review is a **probe**: one question aimed at a concept *and a level* (section 
 ### 4.4 Onboarding and gaps
 Use the `onboarding` skill when the learner starts an area, asks what to learn next, or what they're missing.
 - **Map before placing**: `pkb_map_area` lays out an area as stubs in one call. Keep `requires` honest: "can't use this without that".
+- **Map the foundations too**: what the area builds on from outside itself (Kubernetes: containers, Linux networking, YAML). Pass them as `foundations=[...]`. If the result has a `foundations_warning`, ask the learner what the area builds on before moving on. Without foundations, gaps in them can't be found.
 - **Place adaptively**: `pkb_placement_next` picks the question that settles the most (hubs first); `pkb_placement_claim` records the answer and infers the rest (level 3+ implies prerequisites at 2; not knowing something implies what builds on it isn't known). Inferred levels stay `inferred`.
 - **Check a sample of claims**: when a claim comes back with `check_now`, ask one probe and record it. The sample adapts to the learner's calibration.
 - **Suggest from the frontier**: `pkb_frontier` lists what they're ready to learn, goals first. Offer; never assign a path. Respect `parked`.
-- **Ask about gaps**: `pkb_find_gaps` finds a concept used without its prerequisites, one unknown part of a known area, and known parts without the big picture.
+- **Ask about gaps**: `pkb_find_gaps` finds a concept used without its prerequisites (including foundations never checked), one unknown part of a known area, and known parts without the big picture. An empty list is only meaningful if foundations are mapped: read its `foundations.warning` / `warning` and say so rather than reporting "no gaps".
 - **roadmap.sh**: the learner may import a roadmap into their own vault (`pkb import-roadmap`). Its content is for personal use only: never copy it anywhere else.
 
 ### 4.6 Tidying and wrap-ups
@@ -193,15 +194,15 @@ Agents interface with the vault via the following FastMCP tools:
 12. `pkb_link(source, relation, target, reason, create_missing)` / `pkb_unlink(source, relation, target, reason)`: Add or remove one link (`requires`, `area`, `related`, `contrasts`). Prerequisite cycles are rejected.
 13. `pkb_set_level(concept, level, source, reason)`: Record the learner's level (section 4.1).
 14. `pkb_review_session(minutes)`: Today's review queue (section 4.3). `minutes` defaults to what is left of the daily budget.
-15. `pkb_record_review(concept, probe_level, probe, answer, grade, feedback, confident, minutes, knew_before)`: Record an answer; schedules the next review, updates the level, credits prerequisites. A concept met today (or at level 0) reaches level 1 at most, unless `knew_before`.
+15. `pkb_record_review(concept, probe_level, probe, answer, grade, feedback, confident, minutes, knew_before, misconception_about)`: Record an answer; schedules the next review, updates the level, credits prerequisites. A concept met today (or at level 0) reaches level 1 at most, unless `knew_before`.
 16. `pkb_override_review(concept, review_id, grade, reason)`: Change the grade of a concept's latest probe; undoes and reapplies its effects.
 17. `pkb_record_bridge(concept, other, prompt, answer, grade, feedback)`: Record a bridge answer.
 18. `pkb_review_history(concept, limit)`: Past probes with grades, and the current schedule (retention, next due).
-19. `pkb_map_area(area, concepts, reason, domain, parent)`: Create an area's concept stubs and links in one call. Reuses existing concepts; rejects prerequisite cycles.
+19. `pkb_map_area(area, concepts, reason, domain, parent, foundations)`: Create an area's concept stubs and links in one call, plus what the area builds on from outside (`foundations`). Reuses existing concepts; rejects prerequisite cycles; warns when no foundations are mapped.
 20. `pkb_placement_next(area, max_questions)`: The next placement question, or a summary when done.
 21. `pkb_placement_claim(concept, level, area, note)`: Record a self-assessed level and what it implies; may ask for a check (`check_now`).
 22. `pkb_frontier(area, limit)`: What the learner is ready to learn, ranked.
-23. `pkb_find_gaps(area)`: Prerequisite, sibling and big-picture gaps, plus calibration.
+23. `pkb_find_gaps(area)`: Prerequisite (and unchecked foundation), sibling and big-picture gaps, plus calibration. Says when foundations aren't mapped, so "no gaps" can't be checked.
 24. `pkb_history(concept, since, limit, levels_only)`: What happened to a concept: who, what changed (level, links, the learner's text) and why.
 25. `pkb_edge_history(a, b)`: Every time a link between two concepts was added or removed.
 26. `pkb_restore(commit, reason)`: Undo one change with a new commit. Ask the learner first.

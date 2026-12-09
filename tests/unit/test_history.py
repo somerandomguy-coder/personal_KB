@@ -85,7 +85,7 @@ async def test_history_and_edge_history(server, vault: Path):
     assert [e["op"] for e in h["history"]] == ["level.set", "edge.add", "edge.remove", "concept.create"]
     assert "-requires [[Docker]]" in h["history"][2]["changes"]
     assert h["history"][2]["actor"] == "test-agent"
-    assert h["history"][0]["changes"] == ["level 0 (claimed) → 3 (use, claimed)"]
+    assert h["history"][0]["changes"] == ["level 0 (unassessed) → 3 (use, claimed)"]
 
     levels = await server.pkb_history("Kubernetes", levels_only=True)
     assert [e["op"] for e in levels["history"]] == ["level.set"]

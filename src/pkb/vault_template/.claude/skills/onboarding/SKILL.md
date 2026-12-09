@@ -9,6 +9,7 @@ Placement fills in the **map** (which concepts exist, the learner's level on eac
 
 ## 1. Map the area (if it isn't mapped yet)
 - Check with `pkb_concept_map(area)`. If it's missing or thin, ask what the learner wants to be able to do, then propose a small map (5-20 concepts) and create it with `pkb_map_area`.
+- Ask what the area builds on from outside itself (Kubernetes: containers, Linux networking, YAML) and pass those as `foundations`. If the result carries a `foundations_warning`, don't move on until the learner has confirmed the area really needs nothing else.
 - `requires` means "can't really use this without that", not "usually learned after". When unsure, use `related`.
 - The learner may prefer importing a roadmap.sh roadmap themselves: `pkb import-roadmap <name>` in their vault (personal use only). Imported roadmaps have no `requires` links: add the real ones as you learn which hold.
 
@@ -26,5 +27,5 @@ When `done`: summarise in a few lines (levels by count, calibration verdict), me
 
 ## Later
 - `pkb_frontier(area)`: what they're ready to learn, any time. Concepts marked `goal` (`pkb_upsert_concept(..., goal=true)`) and what leads to them rank first.
-- `pkb_find_gaps(area)`: a known concept with an unknown prerequisite, one unknown part in an otherwise known area ("you know coding and testing; do you know deployment?"), or known parts without the big picture.
+- `pkb_find_gaps(area)`: a known concept with an unknown prerequisite, one unknown part in an otherwise known area ("you know coding and testing; do you know deployment?"), or known parts without the big picture. If it returns a `warning` about foundations, tell the learner "I can't check your foundations: none are mapped" rather than "no gaps".
 - Lost interest in an area? `pkb_upsert_concept(area, status="parked")`. It stops appearing in suggestions; its reviews stay light.

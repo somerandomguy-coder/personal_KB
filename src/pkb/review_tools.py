@@ -83,7 +83,7 @@ def register_review_tools(
                                f"used it to pass a level-{probe_level} probe on {as_link(c.title)}")
 
         check = []
-        if grade not in PASSING:
+        if grade not in PASSING or grade == "hard":
             for p in prereqs:
                 r = store.retention(p.id)
                 check.append({"concept": p.title, "level": p.level_int, "level_source": p.level_source,
@@ -141,6 +141,7 @@ def register_review_tools(
         confident: Optional[bool] = None,
         minutes: Optional[float] = None,
         knew_before: bool = False,
+        misconception_about: Optional[list[str]] = None,
     ) -> dict[str, Any]:
         """Record the learner's answer to a probe and apply the grade: schedules the next
         review (FSRS) and updates the level. Passing a level-3+ probe gives credit to the
@@ -161,6 +162,10 @@ def register_review_tools(
             minutes: Time spent, if known.
             knew_before: The learner knew this before today (e.g. from work), so a pass
                 on a level-0 concept counts at the probed level.
+            misconception_about: Foundations the answer got wrong, whatever the grade (e.g.
+                "a pod is simply a docker container" -> ["Docker"]). Each is put first in
+                check_prerequisites; one that isn't linked as a prerequisite yet comes back
+                in suggest_links.
         """
         if probe_level not in (2, 3, 4, 5) or isinstance(probe_level, bool):
             raise ValueError("probe_level must be 2-5 (level 1 needs no probe)")
@@ -180,6 +185,7 @@ def register_review_tools(
             "minutes": minutes if minutes is not None else PROBE_MINUTES[probe_level],
             "retention_before": None if retention_before is None else round(retention_before, 4),
             "prior_level": c.level_int, "prior_source": c.level_source,
+            "prior_assessed": c.level_int > 0 or "level_updated" in c.frontmatter,
             **({"knew_before": True} if knew_before else {}),
         })
         outcome = _apply(graph, store, c, probe_level, grade, retention_before, event["id"],
@@ -198,6 +204,34 @@ def register_review_tools(
             "next_due": stats.due.isoformat(timespec="minutes") if stats else None,
             "retention": round(stats.retention, 3) if stats else None,
         }
+        suspects = [s for s in (misconception_about or []) if s.strip()]
+        if suspects:
+            g = ConceptGraph.load(vault_dir)
+            prereq_ids = {t for _, t in g.targets(g.get(c.id), "requires") if t}
+            first, links = [], []
+            for name in suspects:
+                sid = g.resolve(name)
+                s = g.concepts.get(sid) if sid else None
+                r = store.retention(sid) if sid else None
+                first.append({"concept": s.title if s else name, "level": s.level_int if s else None,
+                              "level_source": s.level_source if s else None,
+                              "retention": None if r is None else round(r, 3), "misconception": True})
+                if sid not in prereq_ids:
+                    links.append({"source": c.title, "relation": "requires", "target": s.title if s else name,
+                                  "exists": s is not None,
+                                  "why": "the answer leaned on it with a misconception, and it isn't "
+                                         "mapped as a prerequisite"})
+            names = {f["concept"] for f in first}
+            result["check_prerequisites"] = first + [x for x in result["check_prerequisites"]
+                                                     if x["concept"] not in names]
+            result["misconception_about"] = [f["concept"] for f in first]
+            if links:
+                result["suggest_links"] = links
+            store.append(c.id, {"ts": event["ts"], "kind": "note", "of": event["id"],
+                                "misconception_about": result["misconception_about"]})
+        if result["check_prerequisites"]:
+            result["next"] = ("Check the foundations: one recall question each, starting with "
+                              f"{result['check_prerequisites'][0]['concept']}.")
         if confident and grade == "again":
             result["confident_error"] = (
                 "The learner was sure and wrong. Make the correction vivid: contrast their answer "

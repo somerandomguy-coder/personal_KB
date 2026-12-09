@@ -69,6 +69,8 @@ def calibration(store: ReviewStore) -> dict[str, Any]:
         for p in store.probes(cid):
             if p.get("prior_source") != "claimed" or p.get("prior_level") is None:
                 continue
+            if p["prior_level"] == 0 and not p.get("prior_assessed"):
+                continue  # an untouched stub, recorded before "unassessed" existed
             claimed, probed, passed = p["prior_level"], p.get("level", 0), p.get("grade") in PASSING
             if probed <= claimed:
                 if passed:
@@ -223,15 +225,48 @@ def frontier(graph: ConceptGraph, area: Optional[str] = None, limit: int = 10) -
     return out[: max(1, limit)]
 
 
+def foundations(graph: ConceptGraph, area_id: str) -> dict[str, Any]:
+    """What an area builds on from outside itself: requires links that leave the area."""
+    members = {area_id} | graph.descendants(area_id)
+    outside: dict[str, set[str]] = {}
+    for cid in members:
+        for _, t in graph.targets(graph.concepts[cid], "requires"):
+            if t and t not in members:
+                outside.setdefault(t, set()).add(graph.concepts[cid].title)
+    title = graph.concepts[area_id].title
+    result: dict[str, Any] = {
+        "area": title, "mapped": bool(outside),
+        "foundations": [{"concept": graph.concepts[t].title, "level": graph.concepts[t].level_int,
+                         "level_source": graph.concepts[t].level_source, "needed_by": sorted(by)}
+                        for t, by in sorted(outside.items())],
+    }
+    if not outside:
+        result["warning"] = (
+            f"No foundations mapped for {title}: nothing in it requires anything outside it, so "
+            "prerequisite gaps can't be checked. 'No gaps' here means 'nothing to check against'. "
+            f"Ask what {title} builds on and add it with pkb_map_area(area, [], reason, foundations=[...]).")
+    return result
+
+
 def find_gaps(graph: ConceptGraph, area: Optional[str] = None) -> list[dict[str, Any]]:
     """Inconsistencies worth one quick question each."""
     ids = scope(graph, area)
     gaps: list[dict[str, Any]] = []
 
-    # 1. Used without its prerequisites: known at 3+, but a prerequisite is unknown or missing.
+    # 1. Used without its prerequisites: known at 3+ (or 2+ when the prerequisite was never
+    #    checked), but a prerequisite is unknown or missing.
     for cid in sorted(ids):
         c = graph.concepts[cid]
-        if c.level_int < 3:
+        if c.level_int < 2:
+            continue
+        if c.level_int == 2:
+            for _, t in graph.targets(c, "requires"):
+                if t is not None and not is_assessed(graph.concepts[t]):
+                    p = graph.concepts[t]
+                    gaps.append({"kind": "unchecked_foundation", "concept": c.title, "prerequisite": p.title,
+                                 "ask": f"{c.title} builds on {p.title}, which was never checked. "
+                                        f"Ask one recall question on {p.title}.",
+                                 "probe_level": 2, "probe_guide": PROBE_GUIDE[2]})
             continue
         for raw, t in graph.targets(c, "requires"):
             if t is None:
@@ -240,6 +275,12 @@ def find_gaps(graph: ConceptGraph, area: Optional[str] = None) -> list[dict[str,
                              "probe_level": None})
             elif graph.concepts[t].level_int < 2:
                 p = graph.concepts[t]
+                if not is_assessed(p):
+                    gaps.append({"kind": "unchecked_foundation", "concept": c.title, "prerequisite": p.title,
+                                 "ask": f"{c.title} builds on {p.title}, which was never checked. "
+                                        f"Ask one recall question on {p.title}.",
+                                 "probe_level": 2, "probe_guide": PROBE_GUIDE[2]})
+                    continue
                 gaps.append({"kind": "prerequisite", "concept": c.title, "prerequisite": p.title,
                              "ask": f"Level {c.level_int} on {c.title} but {p.title} is at {p.level_int}. "
                                     f"Check {p.title} with one recall question.",
