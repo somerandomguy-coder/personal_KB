@@ -14,7 +14,7 @@ My notes are plain Markdown files. This turns them into a map of what I know, an
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     you([You]) <-->|questions and answers| agent[AI agent, such as Claude Code]
     agent <-->|MCP tools| pkb[pkb]
     pkb <--> notes[(Your notes: Markdown in git)]
